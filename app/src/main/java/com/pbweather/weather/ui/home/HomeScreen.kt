@@ -220,12 +220,16 @@ fun HomeScreen(
             if (large) {
                 Column {
                     values()
-                    Box(Modifier.size(Dims.heroSymbolBox).heroSymbol(), contentAlignment = Alignment.Center) { WeatherSymbol(sky) }
+                    Box(Modifier.size(Dims.heroSymbolBox).heroSymbol(), contentAlignment = Alignment.Center) {
+                        AnimatedWeatherSymbol(sky, animate = LocalHeroShield.current?.animating == true)
+                    }
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { values() }
-                    Box(Modifier.size(Dims.heroSymbolBox).heroSymbol(), contentAlignment = Alignment.Center) { WeatherSymbol(sky) }
+                    Box(Modifier.size(Dims.heroSymbolBox).heroSymbol(), contentAlignment = Alignment.Center) {
+                        AnimatedWeatherSymbol(sky, animate = LocalHeroShield.current?.animating == true)
+                    }
                 }
             }
         }
