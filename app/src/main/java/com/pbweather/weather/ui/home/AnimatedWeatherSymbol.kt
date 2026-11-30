@@ -1,19 +1,14 @@
 package com.pbweather.weather.ui.home
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.InfiniteTransition
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -25,6 +20,9 @@ import com.pbweather.weather.domain.SkyCondition
 import com.pbweather.weather.ui.components.WeatherSymbol
 import com.pbweather.weather.ui.components.skyLabel
 import com.pbweather.weather.ui.theme.Dims
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Motion limits for the hero symbol; slow, small and never flashing (WCAG 2.3.1). */
 object SymbolMotion {
@@ -40,132 +38,134 @@ object SymbolMotion {
     const val SNOW_FALL_UNITS = 3.5f
     const val SNOW_SWAY_UNITS = .8f
     const val VIEWPORT_UNITS = 32f
+
+    /** 0..1 position within a repeating cycle of [periodMs] at [seconds]. */
+    fun phase(seconds: Float, periodMs: Int): Float = ((seconds * 1000f / periodMs) % 1f + 1f) % 1f
+
+    /** Smooth back-and-forth between -1 and 1 (no hard turnarounds). */
+    fun swing(seconds: Float, periodMs: Int): Float = sin(phase(seconds, periodMs) * 2f * PI.toFloat())
+
+    /** Fade in over the first fifth and out over the last third of a fall; no on/off steps. */
+    fun fallAlpha(t: Float): Float = when {
+        t < .2f -> t / .2f
+        t > .67f -> (1f - t) / .33f
+        else -> 1f
+    }
 }
 
 /**
  * Hero weather symbol built from the same vector shapes as [WeatherSymbol], split into layers so the sun
- * turns slowly, clouds drift and precipitation falls. With [animate] false it renders the static symbol.
+ * turns slowly, clouds drift and precipitation falls. [time] is the hero's frame clock in seconds; it is read
+ * only inside draw layers, so the symbol repaints on the hero's throttled frames without recomposing.
+ * With [animate] false it renders the static symbol.
  */
 @Composable
-fun AnimatedWeatherSymbol(sky: SkyCondition, animate: Boolean, modifier: Modifier = Modifier, size: Dp = Dims.symbol) {
+fun AnimatedWeatherSymbol(sky: SkyCondition, animate: Boolean, time: () -> Float, modifier: Modifier = Modifier, size: Dp = Dims.symbol) {
     if (!animate || sky == SkyCondition.UNKNOWN) {
         WeatherSymbol(sky, modifier)
         return
     }
     val label = skyLabel(sky)
     val unit = with(LocalDensity.current) { (size / SymbolMotion.VIEWPORT_UNITS).toPx() }
-    val motion = rememberInfiniteTransition(label = "heroSymbol")
     Box(modifier.size(size).semantics { contentDescription = label }) {
         when (sky) {
             SkyCondition.CLEAR -> {
-                val rays = motion.linear(360f, SymbolMotion.RAY_REVOLUTION_MS)
-                val breath = motion.pingPong(1f, SymbolMotion.CORE_BREATH_SCALE, SymbolMotion.CORE_BREATH_MS)
-                Layer(R.drawable.design_weather_layer_sun_rays) { rotationZ = rays.value }
-                Layer(R.drawable.design_weather_layer_sun_core) {
-                    scaleX = breath.value
-                    scaleY = breath.value
+                Layer(R.drawable.design_weather_layer_sun_rays) {
+                    rotationZ =
+                        SymbolMotion.phase(time(), SymbolMotion.RAY_REVOLUTION_MS) * 360f
                 }
+                Layer(R.drawable.design_weather_layer_sun_core) { breathe(time()) }
             }
             SkyCondition.PARTLY -> {
-                val breath = motion.pingPong(1f, SymbolMotion.CORE_BREATH_SCALE, SymbolMotion.CORE_BREATH_MS)
-                val drift = motion.pingPong(-SymbolMotion.CLOUD_DRIFT_UNITS, SymbolMotion.CLOUD_DRIFT_UNITS, SymbolMotion.CLOUD_DRIFT_MS)
                 Layer(R.drawable.design_weather_layer_partly_sun) {
                     // Pivot on the small sun (12.5, 12 in the 32-unit viewport).
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(12.5f / 32f, 12f / 32f)
-                    scaleX = breath.value
-                    scaleY = breath.value
+                    transformOrigin = TransformOrigin(12.5f / 32f, 12f / 32f)
+                    breathe(time())
                 }
-                Layer(R.drawable.design_weather_layer_partly_cloud) { translationX = drift.value * unit }
+                Layer(R.drawable.design_weather_layer_partly_cloud) {
+                    translationX = SymbolMotion.swing(time(), SymbolMotion.CLOUD_DRIFT_MS) * SymbolMotion.CLOUD_DRIFT_UNITS * unit
+                }
             }
-            SkyCondition.CLOUDY -> {
-                val drift = motion.pingPong(-SymbolMotion.CLOUD_DRIFT_UNITS, SymbolMotion.CLOUD_DRIFT_UNITS, SymbolMotion.CLOUD_DRIFT_MS)
-                Layer(R.drawable.design_weather_layer_cloud) { translationX = drift.value * unit }
+            SkyCondition.CLOUDY -> Layer(R.drawable.design_weather_layer_cloud) {
+                translationX = SymbolMotion.swing(time(), SymbolMotion.CLOUD_DRIFT_MS) * SymbolMotion.CLOUD_DRIFT_UNITS * unit
             }
             SkyCondition.RAIN -> {
-                Falling(
-                    motion,
-                    R.drawable.design_weather_layer_rain_drops,
-                    SymbolMotion.RAIN_FALL_MS,
-                    SymbolMotion.RAIN_FALL_UNITS,
-                    0f,
-                    unit
-                )
-                StormCloud(motion, unit)
+                Falling(R.drawable.design_weather_layer_rain_drops, SymbolMotion.RAIN_FALL_MS, SymbolMotion.RAIN_FALL_UNITS, 0f, unit, time)
+                StormCloud(unit, time)
             }
             SkyCondition.SLEET -> {
                 Falling(
-                    motion,
                     R.drawable.design_weather_layer_sleet_drops,
                     SymbolMotion.RAIN_FALL_MS,
                     SymbolMotion.RAIN_FALL_UNITS,
                     0f,
-                    unit
+                    unit,
+                    time
                 )
                 Falling(
-                    motion,
                     R.drawable.design_weather_layer_sleet_flake,
                     SymbolMotion.SNOW_FALL_MS,
                     SymbolMotion.SNOW_FALL_UNITS,
                     SymbolMotion.SNOW_SWAY_UNITS,
-                    unit
+                    unit,
+                    time
                 )
-                StormCloud(motion, unit)
+                StormCloud(unit, time)
             }
             SkyCondition.SNOW -> {
                 Falling(
-                    motion,
                     R.drawable.design_weather_layer_snow_flakes,
                     SymbolMotion.SNOW_FALL_MS,
                     SymbolMotion.SNOW_FALL_UNITS,
                     SymbolMotion.SNOW_SWAY_UNITS,
-                    unit
+                    unit,
+                    time
                 )
-                StormCloud(motion, unit)
+                StormCloud(unit, time)
             }
             SkyCondition.UNKNOWN -> Unit
         }
     }
 }
 
-@Composable private fun androidx.compose.foundation.layout.BoxScope.Layer(
-    @DrawableRes resource: Int,
-    transform: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit
-) {
+private fun GraphicsLayerScope.breathe(seconds: Float) {
+    val scale =
+        1f +
+            (SymbolMotion.CORE_BREATH_SCALE - 1f) * (
+                1f - cos(
+                    SymbolMotion.phase(seconds, SymbolMotion.CORE_BREATH_MS) * 2f * PI.toFloat()
+                )
+                ) /
+            2f
+    scaleX = scale
+    scaleY = scale
+}
+
+@Composable private fun BoxScope.Layer(@DrawableRes resource: Int, transform: GraphicsLayerScope.() -> Unit) {
     Image(painterResource(resource), null, Modifier.matchParentSize().graphicsLayer(transform))
 }
 
-@Composable private fun androidx.compose.foundation.layout.BoxScope.StormCloud(motion: InfiniteTransition, unit: Float) {
-    val drift = motion.pingPong(-SymbolMotion.CLOUD_DRIFT_UNITS * .6f, SymbolMotion.CLOUD_DRIFT_UNITS * .6f, SymbolMotion.CLOUD_DRIFT_MS)
-    Layer(R.drawable.design_weather_layer_storm_cloud) { translationX = drift.value * unit }
+@Composable private fun BoxScope.StormCloud(unit: Float, time: () -> Float) {
+    Layer(R.drawable.design_weather_layer_storm_cloud) {
+        translationX = SymbolMotion.swing(time(), SymbolMotion.CLOUD_DRIFT_MS) * SymbolMotion.CLOUD_DRIFT_UNITS * .6f * unit
+    }
 }
 
 /** Two copies half a cycle apart: each falls a short distance and fades, so the stream never pauses. */
-@Composable private fun androidx.compose.foundation.layout.BoxScope.Falling(
-    motion: InfiniteTransition,
+@Composable private fun BoxScope.Falling(
     @DrawableRes resource: Int,
     periodMs: Int,
     fallUnits: Float,
     swayUnits: Float,
-    unit: Float
+    unit: Float,
+    time: () -> Float
 ) {
-    val phase = motion.linear(1f, periodMs)
     for (offset in listOf(0f, .5f)) {
         Layer(resource) {
-            val t = (phase.value + offset) % 1f
+            val t = (SymbolMotion.phase(time(), periodMs) + offset) % 1f
             translationY = (t - .35f) * fallUnits * unit
-            translationX = kotlin.math.sin(t * 2f * Math.PI.toFloat()) * swayUnits * unit
-            // Fade in over the first fifth and out over the last third; no hard on/off steps.
-            alpha = when {
-                t < .2f -> t / .2f
-                t > .67f -> (1f - t) / .33f
-                else -> 1f
-            }
+            translationX = sin(t * 2f * PI.toFloat()) * swayUnits * unit
+            alpha = SymbolMotion.fallAlpha(t)
         }
     }
 }
-
-@Composable private fun InfiniteTransition.linear(target: Float, periodMs: Int): State<Float> =
-    animateFloat(0f, target, infiniteRepeatable(tween(periodMs, easing = LinearEasing)), label = "linear")
-
-@Composable private fun InfiniteTransition.pingPong(from: Float, to: Float, periodMs: Int): State<Float> =
-    animateFloat(from, to, infiniteRepeatable(tween(periodMs / 2), RepeatMode.Reverse), label = "pingPong")

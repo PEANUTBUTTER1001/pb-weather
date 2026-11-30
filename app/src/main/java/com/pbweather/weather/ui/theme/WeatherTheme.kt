@@ -15,7 +15,18 @@ import androidx.compose.ui.unit.sp
 
 enum class ThemeMode { LIGHT, DARK, HIGH_CONTRAST }
 enum class Palette { INDIGO, AMBER, TEAL, SLATE }
-enum class FontSize(val scale: Float) { NORMAL(1f), LARGE(1.18f), EXTRA_LARGE(1.42f) }
+
+/**
+ * App text sizes (2026-12-01 user decision): the former "크게" look is the new default (1.15), and the larger
+ * steps are 1.15× and 1.3× of it. Stored values from the old scale are converted once ([FontScaleMigration]).
+ */
+enum class FontSize(val scale: Float) {
+    NORMAL(BASE_FONT_SCALE),
+    LARGE(BASE_FONT_SCALE * 1.15f),
+    EXTRA_LARGE(BASE_FONT_SCALE * 1.3f)
+}
+
+const val BASE_FONT_SCALE = 1.15f
 
 data class WeatherColors(
     val ground: Color,
@@ -165,6 +176,7 @@ object Dims {
     val topBar = 60.dp
     val navBar = 68.dp
     val hourly = 60.dp
+    val heroBarFade = 72.dp
     val chartMinimumWidth = 300.dp
     val chartBottom = 30.dp
     val historyHighDot = 4.2.dp
@@ -353,12 +365,15 @@ data class WeatherTypography(
 private val LocalWeatherType = staticCompositionLocalOf { weatherTypography(FontSize.NORMAL) }
 private val LocalWeatherMode = staticCompositionLocalOf { ThemeMode.LIGHT }
 private val LocalAppScale = staticCompositionLocalOf { 1f }
-fun weatherTypography(font: FontSize): WeatherTypography {
+fun weatherTypography(font: FontSize): WeatherTypography = weatherTypography(font.scale)
+
+/** Raw-scale variant: the Glance widget keeps its fixed 1.0 layout regardless of the in-app text size. */
+fun weatherTypography(scale: Float): WeatherTypography {
     fun style(size: Float, weight: FontWeight = FontWeight.Normal, line: Float = 1.4f, spacing: Float = 0f) = TextStyle(
-        fontSize = (size * font.scale).sp,
-        lineHeight = (size * font.scale * line).sp,
+        fontSize = (size * scale).sp,
+        lineHeight = (size * scale * line).sp,
         fontWeight = weight,
-        letterSpacing = (size * font.scale * spacing).sp,
+        letterSpacing = (size * scale * spacing).sp,
         fontFeatureSettings = "tnum"
     )
     val hero = style(65.6f, FontWeight.Light, .96f, -.04f).copy(fontSize = 65.6.sp, lineHeight = (65.6 * .96).sp)

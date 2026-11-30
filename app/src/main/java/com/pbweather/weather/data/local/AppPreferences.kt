@@ -23,8 +23,23 @@ data class AppPreferences(
     val weatherMotion: Boolean = true,
     val permissionExplained: Boolean = false,
     val widgetError: Boolean = false,
-    val quotaDates: Map<String, String> = emptyMap()
+    val quotaDates: Map<String, String> = emptyMap(),
+    /** 0 = stored before the 2026-12-01 text-size rescale; see [FontScaleMigration]. */
+    val fontScaleRevision: Int = 0
 )
+
+/**
+ * 2026-12-01 text-size rescale: the old "LARGE" (1.18) became the new default (1.15). Users who picked it keep
+ * nearly the same size by moving to NORMAL; EXTRA_LARGE (1.42 → 1.495) and NORMAL keep their names. Runs once.
+ */
+object FontScaleMigration {
+    const val CURRENT = 1
+
+    fun migrate(prefs: AppPreferences): AppPreferences {
+        if (prefs.fontScaleRevision >= CURRENT) return prefs
+        return prefs.copy(font = if (prefs.font == "LARGE") "NORMAL" else prefs.font, fontScaleRevision = CURRENT)
+    }
+}
 data class DeletedFavorite(val region: Region, val index: Int, val wasPrimary: Boolean)
 object FavoriteRules {
     fun add(prefs: AppPreferences, region: Region): AppPreferences {
@@ -51,11 +66,15 @@ class PreferencesRepository(private val store: DataStore<Preferences>, private v
     val preferences = store.data.catch { e ->
         if (e is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw e
     }
-        .map { values -> values[key]?.let { runCatching { json.decodeFromString<AppPreferences>(it) }.getOrNull() } ?: AppPreferences() }
+        .map { values ->
+            FontScaleMigration.migrate(
+                values[key]?.let { runCatching { json.decodeFromString<AppPreferences>(it) }.getOrNull() } ?: AppPreferences()
+            )
+        }
     suspend fun update(transform: (AppPreferences) -> AppPreferences) {
         store.edit { values ->
             val old = values[key]?.let { runCatching { json.decodeFromString<AppPreferences>(it) }.getOrNull() } ?: AppPreferences()
-            values[key] = json.encodeToString(transform(old))
+            values[key] = json.encodeToString(transform(FontScaleMigration.migrate(old)))
         }
     }
     suspend fun select(region: Region) = update { it.copy(selected = region) }

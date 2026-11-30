@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
@@ -115,9 +116,10 @@ class HeroAnimationTest {
         val sky = mutableStateOf(SkyCondition.CLEAR)
         val mode = mutableStateOf(ThemeMode.LIGHT)
         val elevation = mutableStateOf(40f)
+        val active = mutableStateOf(false)
         compose.setContent {
             WeatherTheme(mode.value, Palette.INDIGO) {
-                Box(Modifier.size(320.dp, 300.dp)) {
+                Box(Modifier.size(320.dp, 300.dp).testTag("sky-box")) {
                     HeroWeather(
                         sky = sky.value,
                         mode = mode.value,
@@ -125,10 +127,17 @@ class HeroAnimationTest {
                         scene = testScene(sky.value, 5.4, elevation.value),
                         motionEnabled = true,
                         isVisible = true,
-                        tierOverride = if (mode.value == ThemeMode.DARK) HeroMotionTier.MEDIUM else HeroMotionTier.HIGH
+                        tierOverride = when {
+                            !active.value -> HeroMotionTier.STATIC
+                            mode.value == ThemeMode.DARK -> HeroMotionTier.MEDIUM
+                            else -> HeroMotionTier.HIGH
+                        }
                     )
                 }
             }
+        }
+        val box = compose.onNodeWithTag("sky-box").fetchSemanticsNode().let {
+            androidx.compose.ui.geometry.Rect(it.positionOnScreen, it.size.toSize())
         }
         val directory = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)!!
             .resolve("agsl-shader").apply { mkdirs() }
@@ -137,14 +146,25 @@ class HeroAnimationTest {
         for (theme in ThemeMode.entries) {
             for (condition in SkyCondition.entries) {
                 for ((phase, height) in phases) {
+                    // Settle while static (idle sync works), then animate and screenshot without waiting for idle.
                     compose.runOnUiThread {
+                        active.value = false
                         mode.value = theme
                         sky.value = condition
                         elevation.value = height
                     }
                     compose.waitForIdle()
-                    SystemClock.sleep(150)
-                    val frame = compose.onRoot().captureToImage().asAndroidBitmap()
+                    compose.runOnUiThread { active.value = true }
+                    compose.mainClock.advanceTimeBy(HeroScene.TRANSITION_MILLIS.toLong() + 100L)
+                    SystemClock.sleep(400)
+                    val screen = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+                    val frame = Bitmap.createBitmap(
+                        screen,
+                        box.left.toInt().coerceAtLeast(0),
+                        box.top.toInt().coerceAtLeast(0),
+                        box.width.toInt().coerceAtMost(screen.width - box.left.toInt().coerceAtLeast(0)),
+                        box.height.toInt().coerceAtMost(screen.height - box.top.toInt().coerceAtLeast(0))
+                    )
                     directory.resolve("${theme.name}-${condition.name}-$phase.png").outputStream().use {
                         frame.compress(Bitmap.CompressFormat.PNG, 100, it)
                     }
