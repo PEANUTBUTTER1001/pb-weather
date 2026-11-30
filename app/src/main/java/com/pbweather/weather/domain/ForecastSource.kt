@@ -29,4 +29,23 @@ object WeatherCondition {
             else -> SkyCondition.UNKNOWN
         }
     }
+
+    /**
+     * Daily weather label to a symbol: short-term days store enum names, mid-term days store KMA text
+     * such as `구름많고 비/눈` or `흐리고 소나기`. Precipitation wording wins over cloud wording.
+     */
+    fun fromLabel(label: String?): SkyCondition {
+        val text = label?.trim().orEmpty()
+        if (text.isEmpty()) return SkyCondition.UNKNOWN
+        SkyCondition.entries.firstOrNull { it.name == text }?.let { return it }
+        return when {
+            "비/눈" in text || "눈/비" in text -> SkyCondition.SLEET
+            "눈" in text -> SkyCondition.SNOW
+            "비" in text || "소나기" in text -> SkyCondition.RAIN
+            "흐" in text -> SkyCondition.CLOUDY
+            "구름" in text -> SkyCondition.PARTLY
+            "맑" in text -> SkyCondition.CLEAR
+            else -> SkyCondition.UNKNOWN
+        }
+    }
 }

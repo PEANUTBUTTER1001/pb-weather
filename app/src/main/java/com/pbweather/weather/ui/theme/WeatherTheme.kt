@@ -165,7 +165,6 @@ object Dims {
     val topBar = 60.dp
     val navBar = 68.dp
     val hourly = 60.dp
-    val hourlyTag = 14.dp
     val chartMinimumWidth = 300.dp
     val chartBottom = 30.dp
     val historyHighDot = 4.2.dp

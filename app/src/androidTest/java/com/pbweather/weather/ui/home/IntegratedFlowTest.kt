@@ -60,7 +60,7 @@ class IntegratedFlowTest {
                 it.startActivity(Intent(it, MainActivity::class.java).putExtra(OPEN_WIDGET, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }
             compose.waitUntil(5000) { runBlocking { prefs.preferences.first().selected?.id == region.id } }
-            compose.waitUntil(10000) { compose.onAllNodes(hasText("기상청 실황 ·", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodes(hasText(" 기준 ⓘ", substring = true)).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("설정 탭 열기").performClick()
             compose.onNodeWithText("앰버").performClick()
             compose.onNodeWithText("아주 크게").performClick()

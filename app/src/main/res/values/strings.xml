@@ -61,14 +61,10 @@
     <string name="sky_sleet">비/눈</string>
     <string name="sky_snow">눈</string>
     <string name="sky_unknown">하늘상태 자료 없음</string>
-    <string name="sky_forecast_note">하늘상태: 예보 보완 (%1$s 유효)</string>
-    <string name="sky_observation_note">강수형태: 기상청 실황</string>
-    <string name="source_now">기상청 실황 · %1$s 자료</string>
-    <string name="source_forecast">기상청 예보 · %1$s 발표</string>
-    <string name="source_air">%1$s 측정소 · 에어코리아 %2$s · 확정 전 ⓘ</string>
-    <string name="received_now">방금 수신</string>
-    <string name="received_minutes">%1$d분 전 수신</string>
-    <string name="received_hours">%1$d시간 전 수신</string>
+    <string name="source_now">%1$s 기준</string>
+    <string name="comparison_pending">어제 관측 자료 발표 전</string>
+    <string name="source_forecast">%1$s 발표</string>
+    <string name="source_air">%1$s %2$s · 확정 전 ⓘ</string>
     <string name="source_details">자료 정보</string>
     <string name="provider">출처</string>
     <string name="issued_at">발표 시각</string>
@@ -103,7 +99,6 @@
     <string name="summary_probability">%1$s 예보 · 강수확률 %2$d%%</string>
     <string name="summary_temperature">%1$s 예보 · 기온 %2$s℃</string>
     <string name="summary_rain">예상 강수량 %1$s</string>
-    <string name="short_tag">초단기</string>
     <string name="hour_label">%1$d시</string>
     <string name="hour_midnight_tomorrow">내일 0시</string>
     <string name="hour_midnight_day_after">모레 0시</string>
@@ -118,7 +113,6 @@
     <string name="precipitation_forecast">예상 강수량</string>
     <string name="sky_condition">하늘상태 · 강수형태</string>
     <string name="period_maximum_note">단기 오전·오후 강수확률은 실제 제공된 시간별 확률의 최댓값입니다.</string>
-    <string name="weekly_missing_note">발표 범위 밖 날짜는 미제공으로 표시합니다.</string>
     <string name="apparent_missing">자료 부족</string>
     <string name="apparent_outside">적용 범위 밖</string>
     <string name="apparent_unconfirmed">입력 규격 미확인</string>
@@ -147,14 +141,13 @@
     <string name="theme_light">라이트</string>
     <string name="theme_dark">다크</string>
     <string name="theme_contrast">고대비</string>
-    <string name="weekly_sources">단기 %1$s · 중기 %2$s 발표 ⓘ</string>
+    <string name="weekly_sources">%1$s 발표 ⓘ</string>
     <string name="confirm">확인</string>
     <string name="show_hourly">시간별 보기</string>
     <string name="daily_average">일평균</string>
     <string name="daily_rain">일강수</string>
     <string name="average_wind">평균풍속</string>
     <string name="average_humidity">평균습도</string>
-    <string name="unconfirmed">미확정</string>
     <string name="comparison_kind">구분</string>
     <string name="history_compare_pair">오늘 %1$s · 어제 %2$s</string>
     <string name="history_station">%1$s 관측소 · 지역 기준 약 %2$s km</string>
@@ -169,9 +162,9 @@
     <string name="range_outside">최근 10일 창 안에서 어제까지 선택하세요.</string>
     <string name="query_history">조회</string>
     <string name="history_missing">결측</string>
-    <string name="history_valid_days">유효 일수 · 최고 %1$d / 최저 %2$d / 평균 %3$d / 강수 %4$d (선택 %5$d일)</string>
     <string name="history_extremes">최고 %1$s %2$s · 최저 %3$s %4$s</string>
-    <string name="history_rain_total">유효 누적 강수 %1$s · 결측 %2$d일 제외</string>
+    <string name="history_rain_total">누적 강수 %1$s</string>
+    <string name="history_rain_missing">결측 %1$d일 제외</string>
     <string name="history_open_day">%1$s 관측 상세</string>
     <string name="history_chart_description">%1$s부터 %2$s까지 최고·최저기온 선과 강수 막대. 결측은 연결하지 않습니다. 각 날짜 목록에서 수치를 확인하세요.</string>
     <string name="wind_unit">%1$s m/s</string>
@@ -282,7 +275,6 @@
     
     <string name="design_history_station">%1$s 기상관측소 · 약 %2$skm</string>
     <string name="design_history_window">%1$s ~ %2$s</string>
-    <string name="design_compare_note">오늘 최고·최저기온은 기상청 예보, 어제 수치는 관측소 일자료 기준입니다.\n오늘 일평균과 일강수량은 관측 종료 전까지 미확정으로 표시합니다.</string>
     <string name="design_current_auto">현재 위치 자동 인식</string>
     <string name="design_location_help">안내</string>
     <string name="design_current_hint">대략적인 위치로 주변 날씨를 찾습니다.</string>

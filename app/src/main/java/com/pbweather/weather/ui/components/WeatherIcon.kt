@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import com.pbweather.weather.R
 import com.pbweather.weather.domain.SkyCondition
 import com.pbweather.weather.ui.theme.Dims
@@ -70,7 +71,7 @@ enum class UiIcon {
         else -> R.drawable.design_weather_rain
     }
     if (sky == SkyCondition.UNKNOWN) {
-        Text(missing(null), modifier)
+        Text(stringResource(R.string.missing), modifier, color = WeatherTheme.colors.tertiary)
     } else {
         Image(painterResource(resource), skyLabel(sky), modifier.size(Dims.symbol))
     }

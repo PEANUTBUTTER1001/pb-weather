@@ -145,8 +145,8 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                         listOf(
                             temperature(today?.maximum),
                             temperature(today?.minimum),
-                            stringResource(R.string.unconfirmed),
-                            stringResource(R.string.unconfirmed)
+                            stringResource(R.string.missing),
+                            stringResource(R.string.missing)
                         )
                     val previous =
                         listOf(
@@ -259,15 +259,6 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                             DeltaBadge(text, null)
                         }
                     }
-                    Text(
-                        stringResource(R.string.design_compare_note),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = WeatherTheme.type.meta.fontSize,
-                            lineHeight = WeatherTheme.type.meta.fontSize * 1.5f,
-                            lineBreak = LineBreak.Heading
-                        ),
-                        color = WeatherTheme.colors.tertiary
-                    )
                 }
             }
             item {
@@ -371,7 +362,8 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                             validation.range?.let(onRange)
                         }) { Text(stringResource(R.string.query_history)) }
                     }
-                    StatusBlock(state.data.history, onRefresh)
+                    // A partly published range is not an error: only an empty or offline result gets the banner.
+                    if (rows.isEmpty() || state.data.history.isOffline) StatusBlock(state.data.history, onRefresh)
                     HistoryChart(state.range, rows) { selected = it }
                     androidx.compose.material3.Surface(
                         color = WeatherTheme.colors.tonal,
@@ -379,17 +371,6 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                     ) {
                         Column(Modifier.fillMaxWidth().padding(Dims.medium), verticalArrangement = Arrangement.spacedBy(Dims.tiny)) {
                             val prose = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading)
-                            Text(
-                                stringResource(
-                                    R.string.history_valid_days,
-                                    summary.maximumDays,
-                                    summary.minimumDays,
-                                    summary.averageDays,
-                                    summary.rainfallDays,
-                                    state.range.dates.size
-                                ),
-                                style = prose
-                            )
                             Text(
                                 stringResource(
                                     R.string.history_extremes,
@@ -400,12 +381,12 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                                 ),
                                 style = prose
                             )
+                            val missingRain = state.range.dates.size - summary.rainfallDays
                             Text(
-                                stringResource(
-                                    R.string.history_rain_total,
-                                    rain(summary.rainfallTotal),
-                                    state.range.dates.size - summary.rainfallDays
-                                ),
+                                listOfNotNull(
+                                    stringResource(R.string.history_rain_total, rain(summary.rainfallTotal)),
+                                    if (missingRain > 0) stringResource(R.string.history_rain_missing, missingRain) else null
+                                ).joinToString(" · "),
                                 style = prose
                             )
                         }
