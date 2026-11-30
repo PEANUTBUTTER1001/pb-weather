@@ -174,10 +174,10 @@ fun PrimaryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: B
     )
 }
 
-@Composable fun DeltaBadge(label: String, value: Double?, modifier: Modifier = Modifier) {
+@Composable fun DeltaBadge(label: String, value: Double?, modifier: Modifier = Modifier, neutral: Boolean = false) {
     val colors = WeatherTheme.colors
     val color = when {
-        value == null || kotlin.math.abs(value) < .05 -> colors.text
+        neutral || value == null || kotlin.math.abs(value) < .05 -> colors.text
         value > 0 -> colors.warm
         else -> colors.cool
     }

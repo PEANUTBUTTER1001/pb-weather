@@ -433,7 +433,20 @@ fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(Dims.small)) {
                 for ((label, value) in listOf(R.string.design_high to delta.high, R.string.design_low to delta.low)) {
                     val signed = value?.let { (if (it > 0) "+" else "") + number(it).orEmpty() } ?: "—"
-                    DeltaBadge(stringResource(R.string.design_delta, stringResource(label), signed), value)
+                    val text = stringResource(R.string.design_delta, stringResource(label), signed)
+                    // Prototype: only the high chip carries the trend mark and warm/cool colour.
+                    if (label == R.string.design_high && value != null) {
+                        val mark = stringResource(
+                            when {
+                                abs(value) < .05 -> R.string.design_trend_flat
+                                value > 0 -> R.string.design_trend_up
+                                else -> R.string.design_trend_down
+                            }
+                        )
+                        DeltaBadge(stringResource(R.string.design_delta_marked, mark, text), value)
+                    } else {
+                        DeltaBadge(text, value, neutral = label == R.string.design_low)
+                    }
                 }
             }
             Text(
@@ -455,6 +468,21 @@ fun HomeScreen(
         contentAlignment = Alignment.Center
     ) {
         content()
+    }
+}
+
+/** Prototype hour label: `{H}시`, with midnight shown relative to [now] as `내일 0시` / `모레 0시`. */
+@Composable private fun hourLabel(at: Long, now: Long): String {
+    val time = Instant.ofEpochMilli(at).atZone(ReleaseTimeCalculator.KST)
+    if (time.hour != 0) return stringResource(R.string.hour_label, time.hour)
+    val days = java.time.temporal.ChronoUnit.DAYS.between(
+        Instant.ofEpochMilli(now).atZone(ReleaseTimeCalculator.KST).toLocalDate(),
+        time.toLocalDate()
+    )
+    return when (days) {
+        1L -> stringResource(R.string.hour_midnight_tomorrow)
+        2L -> stringResource(R.string.hour_midnight_day_after)
+        else -> stringResource(R.string.hour_label, 0)
     }
 }
 
@@ -509,11 +537,11 @@ fun HomeScreen(
                 } else if (summary.probability !=
                     null
                 ) {
-                    stringResource(R.string.summary_probability, missing(timeLabel(summary.at)), summary.probability)
+                    stringResource(R.string.summary_probability, hourLabel(summary.at, state.now), summary.probability)
                 } else {
                     stringResource(
                         R.string.summary_temperature,
-                        missing(timeLabel(summary.at)),
+                        hourLabel(summary.at, state.now),
                         number(summary.temperature).orEmpty()
                     )
                 }
@@ -521,6 +549,7 @@ fun HomeScreen(
                 Text(
                     headline + (
                         rain?.let {
+                            // strings.xml trims leading spaces, so the separator lives here only.
                             " · " + stringResource(R.string.summary_rain, precipitation(it))
                         } ?: ""
                         ),
@@ -570,7 +599,11 @@ fun HomeScreen(
                             .padding(vertical = Dims.segmentPad),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(timeLabel(hour.at).orEmpty(), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            hourLabel(hour.at, state.now),
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = WeatherTheme.colors.secondary
+                        )
                         // Keep the tag row's height even without a tag so every column lines up.
                         val ultra = hour.origins.values.any { it.kind == com.pbweather.weather.domain.DataKind.ULTRA }
                         Text(
@@ -597,11 +630,14 @@ fun HomeScreen(
                             drawCircle(color, (if (activeHour == hour.at) Dims.selectedDot else Dims.chartDot).toPx(), center)
                         }
                     }
+                    val dry = hour.probability == 0
                     Text(
                         hour.probability?.let { stringResource(R.string.percent, it.toString()) }
                             ?: stringResource(R.string.missing),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WeatherTheme.colors.rainText
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = if (dry) FontWeight.Medium else FontWeight.SemiBold
+                        ),
+                        color = if (dry) WeatherTheme.colors.tertiary else WeatherTheme.colors.rainText
                     )
                 }
             }
