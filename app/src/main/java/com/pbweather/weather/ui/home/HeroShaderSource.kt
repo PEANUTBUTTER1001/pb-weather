@@ -9,7 +9,7 @@ package com.pbweather.weather.ui.home
  * No branch flashes: star twinkle stays below 0.2 Hz (WCAG 2.3.1).
  */
 internal object HeroShaderSource {
-    const val MAX_SHIELDS = 12
+    const val MAX_SHIELDS = 16
 
     private const val NOISE = """
         float hash21(float2 p) {
@@ -112,6 +112,20 @@ internal object HeroShaderSource {
             return sum;
         }
 
+        // One parallax layer: domain-warped fbm thresholded into distinct cumulus shapes with a sun-side lit top.
+        float2 cloudLayer(float2 uv, float aspect, float2 scale, float speed, float seed, float cover, int octaves) {
+            float2 p = float2(uv.x * aspect, uv.y) * scale + float2(seed, seed * 0.37);
+            p.x -= uTime * speed;
+            float2 q = float2(fbm(p + float2(0.0, uTime * 0.02), 3), fbm(p + float2(5.2, 1.3) - float2(uTime * 0.015, 0.0), 3));
+            float2 w = p + 0.6 * q;
+            float n = fbm(w, octaves);
+            float threshold = 0.72 - cover * 0.38;
+            float density = smoothstep(threshold, threshold + 0.14, n);
+            float2 toSun = normalize(uSunUv - uv + float2(0.0001, 0.0001)) * 0.07 * scale;
+            float lit = clamp((n - fbm(w + toSun, 3)) * 6.0 + 0.55, 0.0, 1.0);
+            return float2(density, lit);
+        }
+
         half4 main(float2 fragCoord) {
             if (uCloud < 0.01) {
                 return half4(0.0);
@@ -121,23 +135,27 @@ internal object HeroShaderSource {
             float aspect = res.x / res.y;
             int octaves = (uDetail > 0.5) ? 5 : 3;
             float dir = (uWindX < -0.05) ? -1.0 : 1.0;
-            float2 p = float2(uv.x * aspect, uv.y) * float2(1.1, 1.9);
-            p.x -= uTime * (0.010 + uWindSpeed * 0.045) * dir;
-            float2 q = float2(fbm(p + float2(0.0, uTime * 0.008), 3), fbm(p + float2(5.2, 1.3), 3));
-            float2 warped = p + 0.9 * q + float2(1.7, 9.2);
-            float n = fbm(warped, octaves);
-            float density = smoothstep(1.0 - uCloud * 0.95 - 0.05, 1.15 - uCloud * 0.55, n);
-            density *= mix(1.0, 0.55, smoothstep(0.35, 1.0, uv.y));
+            // Near clouds cross the hero in about 20 s (faster with wind); far ones lag behind for depth.
+            float2 far = cloudLayer(uv, aspect, float2(2.4, 3.6), (0.02 + uWindSpeed * 0.04) * dir, 13.7, uCloud * 0.85, 3);
+            float2 near = cloudLayer(uv, aspect, float2(1.15, 1.7), (0.05 + uWindSpeed * 0.1) * dir, 3.1, uCloud, octaves);
 
-            // Rim light: denser toward the sun means the near side is in shadow.
-            float2 toSun = normalize(uSunUv - uv + float2(0.0001, 0.0001)) * float2(0.05 * aspect * 1.1, 0.05 * 1.9);
-            float lit = clamp((n - fbm(warped + toSun, 3)) * 5.0 + 0.5, 0.0, 1.0);
             float storm = clamp(uRain * 1.2, 0.0, 1.0);
-            float3 col = (uDark > 0.5)
-                ? mix(float3(0.32, 0.38, 0.48), float3(0.20, 0.24, 0.31), storm * 0.6 + (1.0 - lit) * 0.3) + lit * 0.05
-                : mix(float3(0.98, 0.99, 1.0), float3(0.66, 0.71, 0.78), storm * 0.75 + (1.0 - lit) * 0.25) + lit * 0.04;
-            float a = clamp(density * (0.55 + 0.3 * uCloud), 0.0, 0.85);
-            return half4(half3(clamp(col, 0.0, 1.0) * a), a);
+            float3 litCol = (uDark > 0.5) ? float3(0.40, 0.46, 0.56) : float3(1.0, 1.0, 1.0);
+            float3 shadeCol = (uDark > 0.5)
+                ? mix(float3(0.18, 0.21, 0.27), float3(0.12, 0.14, 0.19), storm)
+                : mix(float3(0.60, 0.65, 0.73), float3(0.48, 0.53, 0.61), storm);
+            litCol = mix(litCol, shadeCol, storm * 0.35);
+            float lower = mix(1.0, 0.6, smoothstep(0.45, 1.0, uv.y));
+
+            float farA = far.x * 0.45 * lower;
+            float3 farCol = mix(mix(shadeCol, litCol, far.y), litCol, 0.35);
+            float nearA = near.x * 0.92 * lower;
+            float3 nearCol = mix(shadeCol, litCol, smoothstep(0.15, 0.95, near.y));
+            float3 c = farCol * farA;
+            float a = farA;
+            c = nearCol * nearA + c * (1.0 - nearA);
+            a = nearA + a * (1.0 - nearA);
+            return half4(half3(clamp(c, 0.0, 1.0)), a);
         }
     """.trimIndent()
 

@@ -58,6 +58,13 @@ class HeroShield {
     /** True while the hero background animates; the symbol follows it so both start and stop together. */
     var animating by androidx.compose.runtime.mutableStateOf(false)
         internal set
+
+    /**
+     * Seconds on the hero's own frame clock. The symbol reads it in its draw layer, so both repaint on the
+     * same throttled frames (30 fps on MEDIUM) instead of the symbol forcing a full 60 fps redraw.
+     */
+    var frameTime by androidx.compose.runtime.mutableFloatStateOf(0f)
+        internal set
 }
 
 /** Provided by the home hero so its texts and symbol can register without extra parameters. */
@@ -126,11 +133,13 @@ internal class HeroShaderView(context: Context) : View(context) {
             if (lastFrameNanos == 0L) {
                 lastFrameNanos = frameTimeNanos
                 elapsedSec = HeroMotionPolicy.wrapTimeSeconds(elapsedSec + 0.016f)
+                shield?.frameTime = elapsedSec
                 invalidate()
             } else if (HeroMotionPolicy.frameDue(frameTimeNanos - lastFrameNanos, interval)) {
                 val deltaSec = (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
                 lastFrameNanos = frameTimeNanos
                 elapsedSec = HeroMotionPolicy.wrapTimeSeconds(elapsedSec + deltaSec)
+                shield?.frameTime = elapsedSec
                 invalidate()
             }
             Choreographer.getInstance().postFrameCallback(this)
