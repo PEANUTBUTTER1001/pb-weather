@@ -3,6 +3,7 @@ package com.pbweather.weather.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -213,5 +214,10 @@ fun dateLabel(date: String): String = runCatching {
         color = if (selected) WeatherTheme.colors.accent else WeatherTheme.colors.tonal,
         contentColor = if (selected) WeatherTheme.colors.onAccent else WeatherTheme.colors.text,
         border = BorderStroke(Dims.hairline, if (selected) WeatherTheme.colors.accent else WeatherTheme.colors.border)
-    ) { Text(text, Modifier.padding(horizontal = Dims.medium, vertical = Dims.small), style = MaterialTheme.typography.labelLarge) }
+    ) {
+        // Surface propagates its 40dp minimum to the child, so centre the label inside it.
+        Box(contentAlignment = Alignment.Center) {
+            Text(text, Modifier.padding(horizontal = Dims.medium, vertical = Dims.small), style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }

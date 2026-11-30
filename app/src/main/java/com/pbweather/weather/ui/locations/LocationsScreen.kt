@@ -271,7 +271,8 @@ fun LocationsScreen(
 }
 
 @Composable private fun GroupHeading(title: String, action: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // Prototype .group-heading keeps 6px between the heading and the list's top rule.
+    Row(Modifier.fillMaxWidth().padding(bottom = Dims.badgeInset), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = WeatherTheme.type.groupTitle, color = WeatherTheme.colors.secondary)
         action?.invoke()
     }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -569,12 +571,13 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(timeLabel(hour.at).orEmpty(), style = MaterialTheme.typography.bodySmall)
+                        // Keep the tag row's height even without a tag so every column lines up.
+                        val ultra = hour.origins.values.any { it.kind == com.pbweather.weather.domain.DataKind.ULTRA }
                         Text(
-                            if (hour.origins.values.any { it.kind == com.pbweather.weather.domain.DataKind.ULTRA }) {
-                                stringResource(R.string.short_tag)
-                            } else {
-                                ""
-                            },
+                            stringResource(R.string.short_tag),
+                            Modifier.heightIn(min = Dims.hourlyTag).then(
+                                if (ultra) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
+                            ),
                             style = MaterialTheme.typography.labelSmall
                         )
                         WeatherSymbol(WeatherCondition.from(hour.sky, hour.precipitationType), Modifier.size(Dims.hourlyWeather))

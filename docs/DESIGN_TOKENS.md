@@ -134,6 +134,8 @@
 | `radiusWidget` | `22.dp` | Glance 홈 위젯 모서리 |
 | `radiusPill` | `999.dp` | 보조 버튼·칩·등급 배지·온도 막대 |
 | `dividerThin` / `dividerStrong` | `1.dp` | 항목 사이 `borderSubtle` / 평평한 목록 상하 `borderStrong` (`P6`) |
+| `hourlyTagHeight` | `14.dp` | 시간별 `초단기` 태그 행 고정 높이. 태그 없는 칸도 동일 높이 유지(`Dims.hourlyTag`) |
+| `groupHeadingGap` | `6.dp` | 지역 탭 묶음 제목과 평평한 목록 상단 구분선 사이(`Dims.badgeInset`) |
 | `maxContentWidth` | `760.dp` | 폴더블 펼침(Medium) 단일 열 최대 폭(`ARCHITECTURE.md` 16절) |
 
 ---
