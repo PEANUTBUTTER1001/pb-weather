@@ -29,7 +29,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.pbweather.weather.HeroStaticTestRunner"
         buildConfigField("String", "KMA_SERVICE_KEY", configuredKey("KMA_SERVICE_KEY"))
         buildConfigField("String", "AIRKOREA_SERVICE_KEY", configuredKey("AIRKOREA_SERVICE_KEY"))
     }

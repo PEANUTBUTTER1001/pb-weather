@@ -76,6 +76,8 @@
 
 ## 7. 디렉터리 구조
 
+2026-12-01 히어로 실감 고도화: `core/time/SolarPosition.kt`(NOAA 태양 고도·일출몰, 네트워크 없음), `ui/home/HeroScene.kt`(실황 강수량·풍향·습도·태양 고도를 연속 가중치로 매핑, 1.5초 전환), `ui/home/AnimatedWeatherSymbol.kt`(히어로 아이콘 레이어 움직임), `res/drawable/design_weather_layer_*.xml`, `androidTest/.../HeroStaticTestRunner.kt`(계측 테스트 히어로 정지 고정), `test/.../core/time/SolarPositionTest.kt`, `test/.../ui/home/HeroSceneTest.kt`. 발열 MODERATE 1단계 하향·SEVERE 정지. 외부 SDK 없음.
+
 2026-11-27 차기 고도화(AGSL 셰이더): `ui/home/HeroMotionTier.kt`(보급형 3단계 티어·프레임 캡·실황 정규화), `ui/home/HeroShader.kt`(API 33+ 저연산 AGSL `RuntimeShader`·생성 실패 정적 폴백), `test/.../ui/home/HeroMotionTierTest.kt`, `docs/evidence/AGSL_SHADER/`. 외부 SDK 없음, 로딩 쉬머 제외 유지, `AppPreferences.weatherMotion` 설정 토글 연동.
 
 2026-11-26 디자인 재구현 승인: `res/drawable/design_icon_*.xml`, `res/drawable/design_weather_*.xml`, `res/values/design_colors.xml`은 확정 HTML의 SVG를 변환한 역할별 자산. `ui/components/PrototypeComponents.kt`는 조밀한 컨트롤·비교 배지·KV 격자·메타 행·부유 시트·확인 창, `androidTest/.../ui/design/PrototypeFixtures.kt`, `PrototypeParityTest.kt`, `DesignFlowCaptureTest.kt`는 운영 자료와 분리한 고정 UI 상태·상세/문서 흐름·시각 증거. 증거 경로 `docs/evidence/DESIGN_REWORK/`. 기존 API·DB·권한·원본 HTML 변경 없음.
@@ -132,7 +134,7 @@ weather/                                         # [KEEP] 저장소 루트
 │   ├── WeatherApp.kt                            # [NEW] Hilt Application
 │   ├── MainActivity.kt                          # [NEW] Compose 진입점
 │   ├── core/geo/                                # [NEW] 격자 변환·하버사인 최근접 탐색(공개 측정소 로컬 매핑)
-│   ├── core/time/                               # [NEW] 발표 시각 계산(base_time, tmFc)
+│   ├── core/time/                               # [NEW] 발표 시각 계산(base_time, tmFc)·태양 고도(SolarPosition)
 │   ├── di/                                      # [NEW] Hilt 네트워크·저장소·기능별 DI 모듈
 │   ├── domain/                                  # [NEW] 모델·UseCase·비교 규칙
 │   ├── data/remote/kma/                         # [NEW] 단기·중기·ASOS Retrofit API
@@ -143,7 +145,7 @@ weather/                                         # [KEEP] 저장소 루트
 │   ├── ui/theme/                                # [NEW] 앱 테마(색·간격·글꼴)
 │   ├── ui/components/                           # [NEW] 공통 UI·상세 시트·아이콘(PrototypeComponents·WeatherComponents·WeatherDetails·WeatherIcon)
 │   ├── ui/navigation/                           # [NEW] 하단 탭 내비게이션
-│   ├── ui/home/                                 # [NEW] 홈 화면(HomeScreen·HeroWeather·HeroMotionTier·HeroShader)
+│   ├── ui/home/                                 # [NEW] 홈 화면(HomeScreen·HeroWeather·HeroScene·HeroMotionTier·HeroShader·AnimatedWeatherSymbol)
 │   ├── ui/history/                              # [NEW] 과거 날씨 화면
 │   ├── ui/locations/                            # [NEW] 지역 검색·즐겨찾기
 │   ├── ui/settings/                             # [NEW] 정보·설정

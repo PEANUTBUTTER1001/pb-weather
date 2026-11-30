@@ -8,15 +8,21 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
@@ -42,11 +48,10 @@ fun HeroWeather(
     mode: ThemeMode,
     palette: Palette,
     modifier: Modifier = Modifier,
-    windMs: Double? = null,
-    hourOfDay: Int? = null,
+    scene: HeroScene = HeroScene.from(sky, null, null, null, null),
     motionEnabled: Boolean = true,
     isVisible: Boolean = true,
-    tierOverride: HeroMotionTier? = null
+    tierOverride: HeroMotionTier? = LocalHeroTierOverride.current
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -57,6 +62,7 @@ fun HeroWeather(
 
     var animatorScale by remember(context) { mutableFloatStateOf(readAnimatorScale(context)) }
     var powerSave by remember(context) { mutableStateOf(readPowerSave(context)) }
+    var thermal by remember(context) { mutableIntStateOf(readThermal(context)) }
     var resumed by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
@@ -88,9 +94,19 @@ fun HeroWeather(
             }
         }
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        val thermalListener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            PowerManager.OnThermalStatusChangedListener { thermal = it }.also { listener ->
+                runCatching { context.getSystemService(PowerManager::class.java)?.addThermalStatusListener(listener) }
+            }
+        } else {
+            null
+        }
         onDispose {
             runCatching { context.contentResolver.unregisterContentObserver(observer) }
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && thermalListener != null) {
+                runCatching { context.getSystemService(PowerManager::class.java)?.removeThermalStatusListener(thermalListener) }
+            }
         }
     }
 
@@ -105,7 +121,8 @@ fun HeroWeather(
             powerSave = powerSave,
             lowRam = hardware.lowRam,
             totalMemoryMb = hardware.totalMemoryMb,
-            cpuCores = hardware.cpuCores
+            cpuCores = hardware.cpuCores,
+            thermalStatus = thermal
         )
     )
     val tier = if (Build.VERSION.SDK_INT < HeroMotionPolicy.MIN_AGSL_SDK ||
@@ -115,12 +132,26 @@ fun HeroWeather(
     ) {
         HeroMotionTier.STATIC
     } else {
-        tierOverride ?: resolvedPolicyTier
+        tierOverride ?: HeroMotionPolicy.forcedTier ?: resolvedPolicyTier
     }
 
+    // Weather changes blend over TRANSITION_MILLIS instead of cutting between scenes.
+    var from by remember { mutableStateOf(scene) }
+    var to by remember { mutableStateOf(scene) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(scene) {
+        if (scene != to) {
+            from = HeroScene.lerp(from, to, progress.value)
+            to = scene
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(HeroScene.TRANSITION_MILLIS, easing = LinearOutSlowInEasing))
+        }
+    }
+    val current = HeroScene.lerp(from, to, progress.value)
+
     if (Build.VERSION.SDK_INT >= HeroMotionPolicy.MIN_AGSL_SDK && tier != HeroMotionTier.STATIC) {
-        val windNorm = HeroMotionPolicy.normalizeWind(windMs)
-        val phase = HeroMotionPolicy.dayPhase(hourOfDay)
+        val windNorm = current.windSpeed
+        val phase = HeroMotionPolicy.dayPhase(current.sunElevation)
         val startArgb = start.toArgb()
         val groundArgb = ground.toArgb()
         val accentArgb = accent.toArgb()
@@ -181,5 +212,14 @@ private fun readDeviceHardware(context: Context): DeviceHardwareInfo {
 private fun readAnimatorScale(context: Context): Float = runCatching {
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 }.getOrDefault(1f)
+
+private fun readThermal(context: Context): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    runCatching { context.getSystemService(PowerManager::class.java)?.currentThermalStatus ?: 0 }.getOrDefault(0)
+} else {
+    0
+}
+
+/** Lets a screen-level test or preview pin the hero tier without threading a parameter through HomeScreen. */
+val LocalHeroTierOverride = staticCompositionLocalOf<HeroMotionTier?> { null }
 
 private fun readPowerSave(context: Context): Boolean = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true

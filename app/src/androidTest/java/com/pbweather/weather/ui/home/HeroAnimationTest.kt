@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import com.pbweather.weather.domain.ObservedWeather
 import com.pbweather.weather.domain.SkyCondition
 import com.pbweather.weather.ui.design.PrototypeFixtures
 import com.pbweather.weather.ui.theme.Palette
@@ -39,8 +40,7 @@ class HeroAnimationTest {
                         sky = sky.value,
                         mode = ThemeMode.LIGHT,
                         palette = Palette.INDIGO,
-                        windMs = 6.5,
-                        hourOfDay = 14,
+                        scene = testScene(sky.value, 6.5, 40f),
                         motionEnabled = true,
                         isVisible = true,
                         tierOverride = tier.value
@@ -78,8 +78,7 @@ class HeroAnimationTest {
                         sky = SkyCondition.RAIN,
                         mode = mode.value,
                         palette = Palette.INDIGO,
-                        windMs = 8.0,
-                        hourOfDay = 14,
+                        scene = testScene(SkyCondition.RAIN, 8.0, 40f),
                         motionEnabled = motionEnabled.value,
                         isVisible = visible.value,
                         tierOverride = tier.value
@@ -118,8 +117,7 @@ class HeroAnimationTest {
                         sky = sky.value,
                         mode = mode.value,
                         palette = Palette.INDIGO,
-                        windMs = 5.4,
-                        hourOfDay = 17,
+                        scene = testScene(sky.value, 5.4, 2f),
                         motionEnabled = true,
                         isVisible = true,
                         tierOverride = if (mode.value == ThemeMode.DARK) HeroMotionTier.MEDIUM else HeroMotionTier.HIGH
@@ -170,18 +168,20 @@ class HeroAnimationTest {
             )
             WeatherTheme(mode.value, Palette.INDIGO) {
                 Surface(color = WeatherTheme.colors.ground, contentColor = WeatherTheme.colors.text) {
-                    HomeScreen(
-                        state = fixture,
-                        mode = mode.value,
-                        palette = Palette.INDIGO,
-                        list = rememberLazyListState(),
-                        hoursList = rememberLazyListState(),
-                        selectedHour = null,
-                        onHour = {},
-                        onDetails = {},
-                        onHistory = {},
-                        onRetry = {}
-                    )
+                    androidx.compose.runtime.CompositionLocalProvider(LocalHeroTierOverride provides HeroMotionTier.HIGH) {
+                        HomeScreen(
+                            state = fixture,
+                            mode = mode.value,
+                            palette = Palette.INDIGO,
+                            list = rememberLazyListState(),
+                            hoursList = rememberLazyListState(),
+                            selectedHour = null,
+                            onHour = {},
+                            onDetails = {},
+                            onHistory = {},
+                            onRetry = {}
+                        )
+                    }
                 }
             }
         }
@@ -200,9 +200,11 @@ class HeroAnimationTest {
                     skyCode.value = codes.first
                     ptyCode.value = codes.second
                 }
-                compose.waitForIdle()
-                SystemClock.sleep(200)
-                val frame = compose.onRoot().captureToImage().asAndroidBitmap()
+                // The active shader posts a frame every vsync, so Espresso never sees an idle looper here:
+                // let Compose apply the state with its own clock, then screenshot without an idle sync.
+                compose.mainClock.advanceTimeBy(HeroScene.TRANSITION_MILLIS.toLong() + 100L)
+                SystemClock.sleep(600)
+                val frame = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
                 directory.resolve("home-${theme.name}-$label.png").outputStream().use {
                     frame.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
@@ -210,3 +212,6 @@ class HeroAnimationTest {
         }
     }
 }
+
+private fun testScene(sky: SkyCondition, windMs: Double, sunElevation: Float) =
+    HeroScene.from(sky, ObservedWeather(windMs = windMs), null, null, null).copy(sunElevation = sunElevation)

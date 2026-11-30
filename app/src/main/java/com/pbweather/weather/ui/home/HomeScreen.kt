@@ -132,17 +132,19 @@ fun HomeScreen(
                     items.isEmpty() || items.any { it.key == "hero" }
                 }
             }
-            val hourOfDay = remember(state.now) {
-                if (state.now > 0L) Instant.ofEpochMilli(state.now).atZone(ReleaseTimeCalculator.KST).hour else null
-            }
             Box(Modifier.fillMaxWidth().testTag("home-hero")) {
                 HeroWeather(
                     currentSky(state),
                     mode,
                     palette,
                     Modifier.matchParentSize(),
-                    windMs = state.data.forecast.now.data?.windMs,
-                    hourOfDay = hourOfDay,
+                    scene = HeroScene.from(
+                        currentSky(state),
+                        state.data.forecast.now.data,
+                        state.now,
+                        state.preferences.selected?.publicLatitude,
+                        state.preferences.selected?.publicLongitude
+                    ),
                     motionEnabled = state.preferences.weatherMotion,
                     isVisible = heroVisible
                 )
