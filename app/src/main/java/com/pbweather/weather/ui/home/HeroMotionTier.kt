@@ -64,9 +64,24 @@ object HeroMotionPolicy {
         HeroMotionTier.STATIC -> Long.MAX_VALUE
     }
 
+    /**
+     * Vsync timestamps jitter around the nominal period, so an exact `>= interval` test skips every other
+     * due frame (30 fps became 20). Allow a 2 ms slack.
+     */
+    fun frameDue(elapsedNanos: Long, intervalNanos: Long): Boolean = elapsedNanos >= intervalNanos - FRAME_SLACK_NANOS
+
+    private const val FRAME_SLACK_NANOS = 2_000_000L
+
     fun renderScale(tier: HeroMotionTier): Float = when (tier) {
         HeroMotionTier.MEDIUM -> 0.5f
         HeroMotionTier.HIGH, HeroMotionTier.STATIC -> 1.0f
+    }
+
+    /** Cloud pass resolution relative to the hero: half on HIGH, about a third on MEDIUM. */
+    fun cloudScale(tier: HeroMotionTier): Float = when (tier) {
+        HeroMotionTier.HIGH -> 0.5f
+        HeroMotionTier.MEDIUM -> 0.35f
+        HeroMotionTier.STATIC -> 1.0f
     }
 
     fun normalizeWind(windMs: Double?): Float {

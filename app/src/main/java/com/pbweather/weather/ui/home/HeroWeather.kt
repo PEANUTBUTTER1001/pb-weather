@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -51,7 +53,8 @@ fun HeroWeather(
     scene: HeroScene = HeroScene.from(sky, null, null, null, null),
     motionEnabled: Boolean = true,
     isVisible: Boolean = true,
-    tierOverride: HeroMotionTier? = LocalHeroTierOverride.current
+    tierOverride: HeroMotionTier? = LocalHeroTierOverride.current,
+    shield: HeroShield? = LocalHeroShield.current
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -148,10 +151,10 @@ fun HeroWeather(
         }
     }
     val current = HeroScene.lerp(from, to, progress.value)
+    val animating = Build.VERSION.SDK_INT >= HeroMotionPolicy.MIN_AGSL_SDK && tier != HeroMotionTier.STATIC && resumed && isVisible
+    SideEffect { shield?.animating = animating }
 
     if (Build.VERSION.SDK_INT >= HeroMotionPolicy.MIN_AGSL_SDK && tier != HeroMotionTier.STATIC) {
-        val windNorm = current.windSpeed
-        val phase = HeroMotionPolicy.dayPhase(current.sunElevation)
         val startArgb = start.toArgb()
         val groundArgb = ground.toArgb()
         val accentArgb = accent.toArgb()
@@ -160,19 +163,18 @@ fun HeroWeather(
             factory = { ctx -> HeroShaderView(ctx) },
             update = { view ->
                 view.update(
-                    sky = sky,
+                    scene = current,
                     mode = mode,
                     palette = palette,
                     startColor = startArgb,
                     bottomColor = groundArgb,
                     accentColor = accentArgb,
                     tier = tier,
-                    windNorm = windNorm,
-                    dayPhase = phase,
-                    active = active
+                    active = active,
+                    shield = shield
                 )
             },
-            modifier = modifier.fillMaxSize()
+            modifier = modifier.fillMaxSize().onGloballyPositioned { shield?.hero = it }
         )
     } else {
         Spacer(

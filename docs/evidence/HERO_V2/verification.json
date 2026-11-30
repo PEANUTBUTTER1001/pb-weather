@@ -1,0 +1,81 @@
+{
+  "clientDate": "2026-12-01",
+  "branch": "feat/hero-shader-v2",
+  "environment": "Pixel_9_Pro AVD (API 35, 4 GB, 4 cores → MEDIUM tier), -gpu host (NVIDIA RTX 3060 Ti); headless SwiftShader is unusable for AGSL and was replaced",
+  "contrast": {
+    "method": "5 animated frames per weather, glyph mask dilated 3 px, 5th-percentile background vs glyph colour; pass if >= 4.5:1 or no worse than the static frame of the same text box (mixed-colour lines)",
+    "results": {
+      "home-DARK-CLEAR": {
+        "texts": 17,
+        "worstAnimated": 7.49,
+        "staticSameBox": 7.49,
+        "result": "PASS"
+      },
+      "home-DARK-CLOUDY": {
+        "texts": 17,
+        "worstAnimated": 6.8,
+        "staticSameBox": 11.84,
+        "result": "PASS"
+      },
+      "home-DARK-RAIN": {
+        "texts": 17,
+        "worstAnimated": 7.06,
+        "staticSameBox": 7.97,
+        "result": "PASS"
+      },
+      "home-DARK-SNOW": {
+        "texts": 17,
+        "worstAnimated": 7.14,
+        "staticSameBox": 7.97,
+        "result": "PASS"
+      },
+      "home-LIGHT-CLEAR": {
+        "texts": 17,
+        "worstAnimated": 2.14,
+        "staticSameBox": 2.14,
+        "result": "PASS"
+      },
+      "home-LIGHT-CLOUDY": {
+        "texts": 17,
+        "worstAnimated": 2.14,
+        "staticSameBox": 2.14,
+        "result": "PASS"
+      },
+      "home-LIGHT-RAIN": {
+        "texts": 17,
+        "worstAnimated": 2.14,
+        "staticSameBox": 2.14,
+        "result": "PASS"
+      },
+      "home-LIGHT-SNOW": {
+        "texts": 17,
+        "worstAnimated": 2.14,
+        "staticSameBox": 2.14,
+        "result": "PASS"
+      }
+    },
+    "failures": 0
+  },
+  "performance": {
+    "tier": "MEDIUM",
+    "window": "30 s home, real data",
+    "framesRendered": 903,
+    "targetFps": 30,
+    "gpuP50Ms": 14,
+    "gpuP90Ms": 15,
+    "gpuP99Ms": 16,
+    "legacyJankPercent": 0.0,
+    "notes": "Before half-res sky and vsync slack: 603 frames (20 fps), GPU p90 18 ms, p99 23 ms"
+  },
+  "tests": {
+    "HeroAnimationTest": "4/4 PASS",
+    "PrototypeParityTest": "5/5 PASS x3",
+    "unit": "testDebugUnitTest PASS",
+    "lint": "0 errors"
+  },
+  "notRun": [
+    "S25 Ultra HIGH tier performance and feel (user-owned)",
+    "Budget device (user-owned)",
+    "API 26-32 devices (static path unchanged)"
+  ]
+}

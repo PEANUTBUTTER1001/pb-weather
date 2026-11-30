@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -132,29 +133,32 @@ fun HomeScreen(
                     items.isEmpty() || items.any { it.key == "hero" }
                 }
             }
-            Box(Modifier.fillMaxWidth().testTag("home-hero")) {
-                HeroWeather(
-                    currentSky(state),
-                    mode,
-                    palette,
-                    Modifier.matchParentSize(),
-                    scene = HeroScene.from(
+            val shield = remember { HeroShield() }
+            CompositionLocalProvider(LocalHeroShield provides shield) {
+                Box(Modifier.fillMaxWidth().testTag("home-hero")) {
+                    HeroWeather(
                         currentSky(state),
-                        state.data.forecast.now.data,
-                        state.now,
-                        state.preferences.selected?.publicLatitude,
-                        state.preferences.selected?.publicLongitude
-                    ),
-                    motionEnabled = state.preferences.weatherMotion,
-                    isVisible = heroVisible
-                )
-                Column(
-                    Modifier.padding(start = Dims.gutter, end = Dims.gutter, top = Dims.small, bottom = Dims.gutter),
-                    verticalArrangement = Arrangement.spacedBy(Dims.small)
-                ) {
-                    HeroContent(state, onDetails)
-                    Rule()
-                    AirStrip(state, mode, onDetails, onRetry)
+                        mode,
+                        palette,
+                        Modifier.matchParentSize(),
+                        scene = HeroScene.from(
+                            currentSky(state),
+                            state.data.forecast.now.data,
+                            state.now,
+                            state.preferences.selected?.publicLatitude,
+                            state.preferences.selected?.publicLongitude
+                        ),
+                        motionEnabled = state.preferences.weatherMotion,
+                        isVisible = heroVisible
+                    )
+                    Column(
+                        Modifier.padding(start = Dims.gutter, end = Dims.gutter, top = Dims.small, bottom = Dims.gutter),
+                        verticalArrangement = Arrangement.spacedBy(Dims.small)
+                    ) {
+                        HeroContent(state, onDetails)
+                        Rule()
+                        AirStrip(state, mode, onDetails, onRetry)
+                    }
                 }
             }
         }
@@ -187,6 +191,7 @@ fun HomeScreen(
     @Composable fun values() {
         Text(
             temperature(weather?.temperature),
+            Modifier.heroShield(),
             style = if (large) {
                 val density = LocalDensity.current
                 WeatherTheme.type.heroAccessible.copy(
@@ -206,6 +211,7 @@ fun HomeScreen(
                 append("  ")
                 withStyle(SpanStyle(color = secondary)) { append(extrema) }
             },
+            Modifier.heroShield(),
             style = MaterialTheme.typography.bodyMedium
         )
     }
@@ -214,12 +220,12 @@ fun HomeScreen(
             if (large) {
                 Column {
                     values()
-                    Box(Modifier.size(Dims.heroSymbolBox), contentAlignment = Alignment.Center) { WeatherSymbol(sky) }
+                    Box(Modifier.size(Dims.heroSymbolBox).heroSymbol(), contentAlignment = Alignment.Center) { WeatherSymbol(sky) }
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { values() }
-                    Box(Modifier.size(Dims.heroSymbolBox), contentAlignment = Alignment.Center) { WeatherSymbol(sky) }
+                    Box(Modifier.size(Dims.heroSymbolBox).heroSymbol(), contentAlignment = Alignment.Center) { WeatherSymbol(sky) }
                 }
             }
         }
@@ -262,11 +268,11 @@ fun HomeScreen(
             if (showApparent) apparentCell(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
         }
     }
-    SourceLine(now.meta, now) { onDetails("sourceNow") }
+    Box(Modifier.heroShield()) { SourceLine(now.meta, now) { onDetails("sourceNow") } }
 }
 
 @Composable private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier.padding(vertical = Dims.segmentGap)) {
+    Column(modifier.heroShield().padding(vertical = Dims.segmentGap)) {
         Text(label, color = WeatherTheme.colors.secondary, style = MaterialTheme.typography.bodySmall)
         Text(value, style = MaterialTheme.typography.titleMedium)
     }
@@ -290,7 +296,7 @@ fun HomeScreen(
             val value = if (pm25) latest.pm25 else latest.pm10
             val grade = if (pm25) latest.pm25Grade else latest.pm10Grade
             val flag = if (pm25) latest.pm25Flag else latest.pm10Flag
-            Column(modifier.clickable { onDetails(if (pm25) "air25" else "air10") }.padding(vertical = Dims.tiny)) {
+            Column(modifier.heroShield().clickable { onDetails(if (pm25) "air25" else "air10") }.padding(vertical = Dims.tiny)) {
                 val tokens = gradeTokens(mode, grade)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -344,7 +350,7 @@ fun HomeScreen(
             }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.heroShield(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier.weight(1f).heightIn(min = Dims.metaTouch).clickable { onDetails("sourceAir") },
             verticalArrangement = Arrangement.Center

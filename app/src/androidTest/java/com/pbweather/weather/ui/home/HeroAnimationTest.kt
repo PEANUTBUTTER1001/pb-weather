@@ -10,10 +10,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pbweather.weather.domain.ObservedWeather
 import com.pbweather.weather.domain.SkyCondition
@@ -110,6 +114,7 @@ class HeroAnimationTest {
     @Test fun allSkyConditionsAndThemesRenderAndCaptureReadabilitySamples() {
         val sky = mutableStateOf(SkyCondition.CLEAR)
         val mode = mutableStateOf(ThemeMode.LIGHT)
+        val elevation = mutableStateOf(40f)
         compose.setContent {
             WeatherTheme(mode.value, Palette.INDIGO) {
                 Box(Modifier.size(320.dp, 300.dp)) {
@@ -117,7 +122,7 @@ class HeroAnimationTest {
                         sky = sky.value,
                         mode = mode.value,
                         palette = Palette.INDIGO,
-                        scene = testScene(sky.value, 5.4, 2f),
+                        scene = testScene(sky.value, 5.4, elevation.value),
                         motionEnabled = true,
                         isVisible = true,
                         tierOverride = if (mode.value == ThemeMode.DARK) HeroMotionTier.MEDIUM else HeroMotionTier.HIGH
@@ -127,17 +132,22 @@ class HeroAnimationTest {
         }
         val directory = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)!!
             .resolve("agsl-shader").apply { mkdirs() }
+        // Day, twilight and night sun heights for every sky and theme.
+        val phases = listOf("DAY" to 40f, "TWILIGHT" to 2f, "NIGHT" to -30f)
         for (theme in ThemeMode.entries) {
             for (condition in SkyCondition.entries) {
-                compose.runOnUiThread {
-                    mode.value = theme
-                    sky.value = condition
-                }
-                compose.waitForIdle()
-                SystemClock.sleep(150)
-                val frame = compose.onRoot().captureToImage().asAndroidBitmap()
-                directory.resolve("${theme.name}-${condition.name}.png").outputStream().use {
-                    frame.compress(Bitmap.CompressFormat.PNG, 100, it)
+                for ((phase, height) in phases) {
+                    compose.runOnUiThread {
+                        mode.value = theme
+                        sky.value = condition
+                        elevation.value = height
+                    }
+                    compose.waitForIdle()
+                    SystemClock.sleep(150)
+                    val frame = compose.onRoot().captureToImage().asAndroidBitmap()
+                    directory.resolve("${theme.name}-${condition.name}-$phase.png").outputStream().use {
+                        frame.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
                 }
             }
         }
@@ -150,6 +160,7 @@ class HeroAnimationTest {
         val mode = mutableStateOf(ThemeMode.LIGHT)
         val skyCode = mutableStateOf(1)
         val ptyCode = mutableStateOf(0)
+        val heroTier = mutableStateOf(HeroMotionTier.STATIC)
         compose.setContent {
             val hours = hourlyData.hours.mapIndexed { idx, hour ->
                 if (idx == 0) hour.copy(sky = skyCode.value, precipitationType = ptyCode.value) else hour
@@ -168,7 +179,7 @@ class HeroAnimationTest {
             )
             WeatherTheme(mode.value, Palette.INDIGO) {
                 Surface(color = WeatherTheme.colors.ground, contentColor = WeatherTheme.colors.text) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalHeroTierOverride provides HeroMotionTier.HIGH) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalHeroTierOverride provides heroTier.value) {
                         HomeScreen(
                             state = fixture,
                             mode = mode.value,
@@ -195,18 +206,40 @@ class HeroAnimationTest {
         )
         for (theme in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
             for ((label, codes) in samples) {
+                // Lay out while static (idle sync works), record every hero text box, then animate.
                 compose.runOnUiThread {
+                    heroTier.value = HeroMotionTier.STATIC
                     mode.value = theme
                     skyCode.value = codes.first
                     ptyCode.value = codes.second
                 }
+                compose.waitForIdle()
+                val hero = compose.onNodeWithTag("home-hero").fetchSemanticsNode()
+                val heroBox = androidx.compose.ui.geometry.Rect(hero.positionOnScreen, hero.size.toSize())
+                val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .map { androidx.compose.ui.geometry.Rect(it.positionOnScreen, it.size.toSize()) }
+                    .filter { it.width > 0f && it.height > 0f && heroBox.contains(it.center) }
+                assertTrue(texts.isNotEmpty())
+                directory.resolve("home-${theme.name}-$label.json").writeText(
+                    org.json.JSONArray(texts.map { org.json.JSONArray(listOf(it.left, it.top, it.right, it.bottom)) }).toString()
+                )
+                // Static baseline of the same layout: the contrast check compares each text box against it.
+                requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()).let { frame ->
+                    directory.resolve("home-${theme.name}-$label-static.png").outputStream().use {
+                        frame.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+                compose.runOnUiThread { heroTier.value = HeroMotionTier.HIGH }
                 // The active shader posts a frame every vsync, so Espresso never sees an idle looper here:
                 // let Compose apply the state with its own clock, then screenshot without an idle sync.
                 compose.mainClock.advanceTimeBy(HeroScene.TRANSITION_MILLIS.toLong() + 100L)
                 SystemClock.sleep(600)
-                val frame = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
-                directory.resolve("home-${theme.name}-$label.png").outputStream().use {
-                    frame.compress(Bitmap.CompressFormat.PNG, 100, it)
+                repeat(CONTRAST_FRAMES) { index ->
+                    val frame = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+                    val name = if (index == 0) "home-${theme.name}-$label.png" else "home-${theme.name}-$label-$index.png"
+                    directory.resolve(name).outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    SystemClock.sleep(300)
                 }
             }
         }
@@ -215,3 +248,6 @@ class HeroAnimationTest {
 
 private fun testScene(sky: SkyCondition, windMs: Double, sunElevation: Float) =
     HeroScene.from(sky, ObservedWeather(windMs = windMs), null, null, null).copy(sunElevation = sunElevation)
+
+/** Frames sampled per weather for the text contrast check (about 1.5 s of animation). */
+private const val CONTRAST_FRAMES = 5
