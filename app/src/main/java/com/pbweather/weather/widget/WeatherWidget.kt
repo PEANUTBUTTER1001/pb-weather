@@ -40,7 +40,6 @@ import com.pbweather.weather.domain.WeatherCondition
 import com.pbweather.weather.ui.components.number
 import com.pbweather.weather.ui.components.timeLabel
 import com.pbweather.weather.ui.theme.Dims
-import com.pbweather.weather.ui.theme.FontSize
 import com.pbweather.weather.ui.theme.Palette
 import com.pbweather.weather.ui.theme.ThemeMode
 import com.pbweather.weather.ui.theme.weatherColors
@@ -67,7 +66,7 @@ class WeatherWidget : GlanceAppWidget() {
     val mode = ThemeMode.entries.firstOrNull { it.name == state.preferences.theme } ?: ThemeMode.LIGHT
     val palette = Palette.entries.firstOrNull { it.name == state.preferences.palette } ?: Palette.INDIGO
     val colors = weatherColors(mode, palette)
-    val type = weatherTypography(FontSize.NORMAL)
+    val type = weatherTypography(1f)
     val largeText = context.resources.configuration.fontScale >= 1.8f
     val normal = TextStyle(color = ColorProvider(colors.text), fontSize = type.material.bodyMedium.fontSize)
     val meta = TextStyle(
