@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import com.pbweather.weather.R
 import com.pbweather.weather.core.time.ReleaseTimeCalculator
@@ -262,7 +263,8 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                         stringResource(R.string.design_compare_note),
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = WeatherTheme.type.meta.fontSize,
-                            lineHeight = WeatherTheme.type.meta.fontSize * 1.5f
+                            lineHeight = WeatherTheme.type.meta.fontSize * 1.5f,
+                            lineBreak = LineBreak.Heading
                         ),
                         color = WeatherTheme.colors.tertiary
                     )
@@ -376,6 +378,7 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(Dims.small)
                     ) {
                         Column(Modifier.fillMaxWidth().padding(Dims.medium), verticalArrangement = Arrangement.spacedBy(Dims.tiny)) {
+                            val prose = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading)
                             Text(
                                 stringResource(
                                     R.string.history_valid_days,
@@ -384,7 +387,8 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                                     summary.averageDays,
                                     summary.rainfallDays,
                                     state.range.dates.size
-                                )
+                                ),
+                                style = prose
                             )
                             Text(
                                 stringResource(
@@ -393,34 +397,47 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                                     temperature(summary.highest?.second),
                                     summary.lowest?.first ?: "—",
                                     temperature(summary.lowest?.second)
-                                )
+                                ),
+                                style = prose
                             )
                             Text(
                                 stringResource(
                                     R.string.history_rain_total,
                                     rain(summary.rainfallTotal),
                                     state.range.dates.size - summary.rainfallDays
-                                )
+                                ),
+                                style = prose
                             )
                         }
                     }
                 }
             }
-            items(state.range.dates.reversed(), key = { it.toString() }) { day ->
-                val row = rows.firstOrNull { it.date == day.toString() }
-                val description = stringResource(R.string.history_open_day, day.toString())
-                Column(Modifier.fillMaxWidth().clickable { selected = day.toString() }.semantics { contentDescription = description }) {
-                    Rule()
-                    Row(Modifier.fillMaxWidth().padding(vertical = Dims.medium), horizontalArrangement = Arrangement.spacedBy(Dims.small)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(day.toString(), style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                stringResource(R.string.today_extrema, temperature(row?.maximum), temperature(row?.minimum)),
-                                style = MaterialTheme.typography.bodySmall
-                            )
+            // One item for the (at most 10) day rows: LazyColumn's section spacing must not split them.
+            item(key = "history-days") {
+                Column(Modifier.fillMaxWidth()) {
+                    state.range.dates.reversed().forEach { day ->
+                        val row = rows.firstOrNull { it.date == day.toString() }
+                        val description = stringResource(R.string.history_open_day, day.toString())
+                        Column(
+                            Modifier.fillMaxWidth().clickable { selected = day.toString() }.semantics { contentDescription = description }
+                        ) {
+                            Rule()
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = Dims.medium),
+                                horizontalArrangement = Arrangement.spacedBy(Dims.small),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(day.toString(), style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        stringResource(R.string.today_extrema, temperature(row?.maximum), temperature(row?.minimum)),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                Text(rain(row?.precipitation), style = MaterialTheme.typography.bodySmall)
+                                com.pbweather.weather.ui.components.AppIcon(com.pbweather.weather.ui.components.UiIcon.NEXT, null)
+                            }
                         }
-                        Text(rain(row?.precipitation), style = MaterialTheme.typography.bodySmall)
-                        com.pbweather.weather.ui.components.AppIcon(com.pbweather.weather.ui.components.UiIcon.NEXT, null)
                     }
                 }
             }
@@ -481,7 +498,7 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
             fun y(value: Double) = insetY +
                 (Dims.sheet.value + plotHeight - (value - low).toFloat() / span.toFloat() * plotHeight * .76f - plotHeight * .16f) *
                 scale
-            val bottom = insetY + (Dims.sheet.value + plotHeight) * scale
+            val rainBase = y(low)
             ticks.forEach { (value, label) ->
                 drawLine(
                     colors.border,
@@ -516,7 +533,7 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                     val width = minOf(Dims.section.value, maxOf(Dims.segmentPad.value * 2, plotWidth / days.size * .45f)) * scale
                     drawRoundRect(
                         colors.rain.copy(alpha = .45f),
-                        Offset(x(index) - width / 2, bottom - height),
+                        Offset(x(index) - width / 2, rainBase - height),
                         Size(width, height),
                         androidx.compose.ui.geometry.CornerRadius(Dims.segmentGap.value * scale)
                     )
@@ -538,7 +555,7 @@ fun HistoryScreen(state: WeatherUiState, onRange: (DateRange) -> Unit, onRefresh
                         )
                     }
                 }
-                if (index % 2 == 0 || index == days.lastIndex) {
+                if (index in axisLabelIndices(days.size)) {
                     val label = dates[index]
                     drawText(
                         label,
@@ -614,4 +631,11 @@ private fun HistoryDaySheet(date: String, day: DailyObservation?, state: Weather
             PrimaryButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.confirm)) }
         }
     }
+}
+
+/** X-axis labels: every other day plus the last, dropping the one that would sit right next to the last. */
+internal fun axisLabelIndices(count: Int): Set<Int> {
+    if (count <= 0) return emptySet()
+    val last = count - 1
+    return (0 until count step 2).filter { last - it != 1 }.toSet() + last
 }
