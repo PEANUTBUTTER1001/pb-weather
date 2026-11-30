@@ -35,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -43,7 +42,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -223,16 +221,6 @@ fun HomeScreen(
                 }
             }
         }
-        val hour = state.data.forecast.hourly.data?.hours?.minByOrNull { abs(it.at - state.now) }
-        Text(
-            if (weather?.precipitationType != null && weather.precipitationType != 0) {
-                stringResource(R.string.sky_observation_note)
-            } else {
-                stringResource(R.string.sky_forecast_note, missing(timeLabel(hour?.at)))
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = WeatherTheme.colors.secondary
-        )
     }
     Rule()
     val humidity = weather?.humidity?.let { stringResource(R.string.percent, number(it, 0).orEmpty()) }
@@ -255,11 +243,13 @@ fun HomeScreen(
         apparentLabel(apparent.status, apparent.celsius),
         modifier.clickable { onDetails("apparent") }
     )
+    // A calculated value that cannot be shown (out of range, unconfirmed input) is hidden, not explained.
+    val showApparent = apparent.status == com.pbweather.weather.domain.ApparentStatus.AVAILABLE
     if (large) {
         humidityCell()
         windCell()
         rainCell()
-        apparentCell()
+        if (showApparent) apparentCell()
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(Dims.medium)) {
             humidityCell(Modifier.weight(1f))
@@ -267,10 +257,10 @@ fun HomeScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Dims.medium)) {
             rainCell(Modifier.weight(1f))
-            apparentCell(Modifier.weight(1f))
+            if (showApparent) apparentCell(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
         }
     }
-    SourceLine(now.meta, now, state.now) { onDetails("sourceNow") }
+    SourceLine(now.meta, now) { onDetails("sourceNow") }
 }
 
 @Composable private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
@@ -411,6 +401,15 @@ fun HomeScreen(
                 )
                 AppIcon(UiIcon.NEXT, null, Modifier.size(Dims.smallIcon))
             }
+            if (yesterday == null) {
+                // Yesterday's ASOS record is not published yet: one line instead of an empty card.
+                Text(
+                    stringResource(R.string.comparison_pending),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WeatherTheme.colors.secondary
+                )
+                return@Column
+            }
             val high = delta.high
             Text(
                 if (high == null) {
@@ -499,7 +498,7 @@ fun HomeScreen(
     val hours = resource.data?.hours.orEmpty().filter { it.at > state.now && it.at <= state.now + 48 * 3600000L }.take(48)
     SectionCard {
         SectionTitle(stringResource(R.string.hourly_title), caption = {
-            SourceLine(resource.meta, resource, state.now) { onDetails("sourceHourly") }
+            SourceLine(resource.meta, resource) { onDetails("sourceHourly") }
         }) {
             Row(horizontalArrangement = Arrangement.spacedBy(Dims.badgeInset)) {
                 MiniScrollButton(enabled = list.canScrollBackward, onClick = {
@@ -604,15 +603,6 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = WeatherTheme.colors.secondary
                         )
-                        // Keep the tag row's height even without a tag so every column lines up.
-                        val ultra = hour.origins.values.any { it.kind == com.pbweather.weather.domain.DataKind.ULTRA }
-                        Text(
-                            stringResource(R.string.short_tag),
-                            Modifier.heightIn(min = Dims.hourlyTag).then(
-                                if (ultra) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
-                            ),
-                            style = MaterialTheme.typography.labelSmall
-                        )
                         WeatherSymbol(WeatherCondition.from(hour.sky, hour.precipitationType), Modifier.size(Dims.hourlyWeather))
                         Text(temperature(hour.temperature, 0), style = MaterialTheme.typography.titleMedium)
                     }
@@ -667,18 +657,19 @@ fun HomeScreen(
             contentAlignment = Alignment.CenterStart
         ) {
             Text(
-                stringResource(R.string.weekly_sources, missing(timeLabel(shortTime)), missing(timeLabel(midTime))),
+                stringResource(R.string.weekly_sources, missing(timeLabel(listOfNotNull(shortTime, midTime).maxOrNull()))),
                 style = WeatherTheme.type.meta,
                 color = WeatherTheme.colors.secondary
             )
         }
         if (resource.data == null || resource.error != null || resource.isOffline) StatusBlock(resource, onRetry)
-        Text(
-            stringResource(R.string.weekly_missing_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = WeatherTheme.colors.secondary
-        )
-        for (day in days) {
+        // Days beyond every release carry no value at all; skip them instead of explaining the blanks.
+        val shown = days.filter {
+            it.minimum != null || it.maximum != null ||
+                it.wholeDayWeather != null || it.afternoonWeather != null || it.morningWeather != null ||
+                it.wholeDayProbability != null || it.afternoonProbability != null || it.morningProbability != null
+        }
+        for (day in shown) {
             Rule()
             Column(Modifier.fillMaxWidth().clickable { onDetails("day:${day.date}") }.padding(vertical = Dims.small)) {
                 val weather = day.wholeDayWeather ?: day.afternoonWeather ?: day.morningWeather
@@ -700,12 +691,7 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(dateLabel(day.date), Modifier.width(Dims.weeklyDate), style = MaterialTheme.typography.bodySmall)
                         Column(Modifier.width(Dims.weeklyWeather), horizontalAlignment = Alignment.CenterHorizontally) {
-                            WeatherSymbol(
-                                SkyCondition.entries.firstOrNull {
-                                    it.name == weather
-                                } ?: SkyCondition.UNKNOWN,
-                                Modifier.size(Dims.weeklyIcon)
-                            )
+                            WeatherSymbol(WeatherCondition.fromLabel(weather), Modifier.size(Dims.weeklyIcon))
                             Text(
                                 (if (day.wholeDayWeather != null) stringResource(R.string.whole_day) + " " else "") +
                                     (pop?.let { stringResource(R.string.percent, it.toString()) } ?: stringResource(R.string.missing)),

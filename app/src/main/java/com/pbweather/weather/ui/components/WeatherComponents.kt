@@ -176,26 +176,15 @@ fun dateLabel(date: String): String = runCatching {
     }
 }
 
-@Composable fun SourceLine(meta: SourceMeta?, resource: Resource<*>, now: Long, onClick: () -> Unit) {
+@Composable fun SourceLine(meta: SourceMeta?, resource: Resource<*>, onClick: () -> Unit) {
     val time = if (meta?.kind == DataKind.NOWCAST || meta?.kind == DataKind.AIR) meta.observedAt else meta?.issuedAt
+    // Provider, data kind and receive time live in the ⓘ sheet; the line keeps only the time users act on.
     val label = if (meta?.kind == DataKind.NOWCAST) {
         stringResource(R.string.source_now, missing(timeLabel(time)))
     } else {
         stringResource(R.string.source_forecast, missing(timeLabel(time)))
     }
-    val received = meta?.receivedAt
-    val minutes = received?.let { ((now - it).coerceAtLeast(0) / 60000).toInt() }
-    val age = if (meta?.kind != DataKind.NOWCAST) {
-        ""
-    } else {
-        when {
-            minutes == null -> ""
-            minutes == 0 -> stringResource(R.string.received_now)
-            minutes < 60 -> stringResource(R.string.received_minutes, minutes)
-            else -> stringResource(R.string.received_hours, minutes / 60)
-        }
-    }
-    val text = listOf(label, age, if (resource.isStale) stringResource(R.string.stale) else "")
+    val text = listOf(label, if (resource.isStale) stringResource(R.string.stale) else "")
         .filter { it.isNotEmpty() }.joinToString(" · ") + " ⓘ"
     Text(
         text,

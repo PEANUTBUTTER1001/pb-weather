@@ -26,7 +26,7 @@ class HomeFlowTest {
             compose.onAllNodesWithContentDescription("서울특별시 종로구").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("서울특별시 종로구").performClick()
-        val source = hasText("기상청 실황 ·", substring = true) and !hasText("미제공", substring = true)
+        val source = hasText(" 기준 ⓘ", substring = true) and !hasText("미제공", substring = true)
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodes(source).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(source).performScrollTo().performClick()
         compose.waitUntil(timeoutMillis = 5000) {
