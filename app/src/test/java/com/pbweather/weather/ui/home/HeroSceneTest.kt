@@ -96,4 +96,13 @@ class HeroSceneTest {
         assertEquals(HeroMotionTier.MEDIUM, HeroMotionPolicy.resolve(budget))
         assertEquals(HeroMotionTier.STATIC, HeroMotionPolicy.resolve(budget.copy(thermalStatus = 2)))
     }
+
+    @Test fun `frame pacing tolerates vsync jitter`() {
+        val medium = HeroMotionPolicy.frameIntervalNanos(HeroMotionTier.MEDIUM)
+        assertTrue(HeroMotionPolicy.frameDue(33_300_000L, medium))
+        assertTrue(!HeroMotionPolicy.frameDue(16_700_000L, medium))
+        val high = HeroMotionPolicy.frameIntervalNanos(HeroMotionTier.HIGH)
+        assertTrue(HeroMotionPolicy.frameDue(16_600_000L, high))
+        assertTrue(HeroMotionPolicy.frameDue(0L, HeroMotionPolicy.frameIntervalNanos(HeroMotionTier.STATIC)).not())
+    }
 }

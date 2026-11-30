@@ -4,13 +4,17 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.view.Choreographer
 import android.view.View
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.core.graphics.ColorUtils
-import com.pbweather.weather.domain.SkyCondition
 import com.pbweather.weather.ui.theme.Palette
 import com.pbweather.weather.ui.theme.ThemeMode
 
@@ -26,30 +30,82 @@ internal class HeroShaderFallbackState<T>(factory: () -> T) {
     }
 }
 
+/** The three v2 passes; any compile failure falls back to the static gradient. */
 @RequiresApi(33)
-internal fun createRuntimeShader(): HeroShaderFallbackState<RuntimeShader> =
-    HeroShaderFallbackState { RuntimeShader(HeroShaderSource.AGSL) }
+internal class HeroShaderSet {
+    private val state = HeroShaderFallbackState {
+        Triple(
+            RuntimeShader(HeroShaderSource.SKY),
+            RuntimeShader(HeroShaderSource.CLOUDS),
+            RuntimeShader(HeroShaderSource.OVERLAY)
+        )
+    }
+    val sky get() = state.instance?.first
+    val clouds get() = state.instance?.second
+    val overlay get() = state.instance?.third
+    var failed = state.failed
+}
 
 /**
- * Hardware-accelerated View rendering AGSL atmospheric weather shaders via Choreographer
- * without triggering Compose snapshot invalidations or Recomposer work.
+ * Text and symbol positions inside the hero, read live at draw time so scrolling never recomposes.
+ * Texts register [LayoutCoordinates]; the view converts them to its own pixel space each frame.
+ */
+class HeroShield {
+    internal val texts = LinkedHashMap<Any, LayoutCoordinates>()
+    internal var symbol: LayoutCoordinates? = null
+    internal var hero: LayoutCoordinates? = null
+
+    /** True while the hero background animates; the symbol follows it so both start and stop together. */
+    var animating by androidx.compose.runtime.mutableStateOf(false)
+        internal set
+}
+
+/** Provided by the home hero so its texts and symbol can register without extra parameters. */
+val LocalHeroShield = androidx.compose.runtime.staticCompositionLocalOf<HeroShield?> { null }
+
+/** Marks this text block as needing protection from bright or busy effects behind it. */
+@androidx.compose.runtime.Composable
+fun androidx.compose.ui.Modifier.heroShield(): androidx.compose.ui.Modifier {
+    val shield = LocalHeroShield.current ?: return this
+    val key = androidx.compose.runtime.remember { Any() }
+    androidx.compose.runtime.DisposableEffect(shield, key) { onDispose { shield.texts.remove(key) } }
+    return this.then(androidx.compose.ui.Modifier.onGloballyPositioned { shield.texts[key] = it })
+}
+
+/** Marks the weather symbol so the sun glow sits behind it. */
+@androidx.compose.runtime.Composable
+fun androidx.compose.ui.Modifier.heroSymbol(): androidx.compose.ui.Modifier {
+    val shield = LocalHeroShield.current ?: return this
+    androidx.compose.runtime.DisposableEffect(shield) { onDispose { shield.symbol = null } }
+    return this.then(androidx.compose.ui.Modifier.onGloballyPositioned { shield.symbol = it })
+}
+
+/**
+ * Hardware-accelerated View rendering the AGSL v2 hero via Choreographer without Compose invalidations:
+ * sky (full resolution) → clouds (reduced-resolution compositing layer) → rain/snow/fog/shields (full).
  */
 @RequiresApi(33)
 internal class HeroShaderView(context: Context) : View(context) {
-    private val shaderState = createRuntimeShader()
-    private val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shaders = HeroShaderSet()
+    private val skyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val layerPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val cloudNode = RenderNode("heroClouds").apply { setUseCompositingLayer(true, layerPaint) }
+    private val skyNode = RenderNode("heroSky").apply { setUseCompositingLayer(true, layerPaint) }
+    private val shieldValues = FloatArray(HeroShaderSource.MAX_SHIELDS * 4)
 
-    private var sky = SkyCondition.CLEAR
+    private var scene = HeroScene.from(com.pbweather.weather.domain.SkyCondition.CLEAR, null, null, null, null)
     private var mode = ThemeMode.LIGHT
     private var palette = Palette.INDIGO
     private var startColor = 0
     private var bottomColor = 0
     private var accentColor = 0
     private var tier = HeroMotionTier.STATIC
-    private var windNorm = 0f
-    private var dayPhase = 0f
     private var active = false
+    private var shield: HeroShield? = null
+    private var density = context.resources.displayMetrics.density
 
     private var elapsedSec = 0f
     private var lastFrameNanos = 0L
@@ -71,7 +127,7 @@ internal class HeroShaderView(context: Context) : View(context) {
                 lastFrameNanos = frameTimeNanos
                 elapsedSec = HeroMotionPolicy.wrapTimeSeconds(elapsedSec + 0.016f)
                 invalidate()
-            } else if (frameTimeNanos - lastFrameNanos >= interval) {
+            } else if (HeroMotionPolicy.frameDue(frameTimeNanos - lastFrameNanos, interval)) {
                 val deltaSec = (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
                 lastFrameNanos = frameTimeNanos
                 elapsedSec = HeroMotionPolicy.wrapTimeSeconds(elapsedSec + deltaSec)
@@ -82,38 +138,32 @@ internal class HeroShaderView(context: Context) : View(context) {
     }
 
     fun update(
-        sky: SkyCondition,
+        scene: HeroScene,
         mode: ThemeMode,
         palette: Palette,
         startColor: Int,
         bottomColor: Int,
         accentColor: Int,
         tier: HeroMotionTier,
-        windNorm: Float,
-        dayPhase: Float,
-        active: Boolean
+        active: Boolean,
+        shield: HeroShield?
     ) {
-        val visualChanged = this.sky != sky ||
+        val visualChanged = this.scene != scene ||
             this.mode != mode ||
             this.palette != palette ||
             this.startColor != startColor ||
             this.bottomColor != bottomColor ||
             this.accentColor != accentColor ||
-            this.tier != tier ||
-            this.windNorm != windNorm ||
-            this.dayPhase != dayPhase
-
-        this.sky = sky
+            this.tier != tier
+        this.scene = scene
         this.mode = mode
         this.palette = palette
         this.startColor = startColor
         this.bottomColor = bottomColor
         this.accentColor = accentColor
         this.tier = tier
-        this.windNorm = windNorm
-        this.dayPhase = dayPhase
         this.active = active
-
+        this.shield = shield
         syncLoop()
         if (visualChanged) invalidate()
     }
@@ -133,11 +183,10 @@ internal class HeroShaderView(context: Context) : View(context) {
         cachedWidth = -1
     }
 
-    private fun shouldRun(): Boolean = active &&
-        isAttachedToWindow &&
-        tier != HeroMotionTier.STATIC &&
-        !shaderState.failed &&
-        HeroMotionPolicy.shaderModeIndex(sky) >= 0f
+    private fun animated() =
+        tier != HeroMotionTier.STATIC && !shaders.failed && scene.sky != com.pbweather.weather.domain.SkyCondition.UNKNOWN
+
+    private fun shouldRun(): Boolean = active && isAttachedToWindow && animated()
 
     private fun syncLoop() {
         if (shouldRun()) startLoop() else stopLoop()
@@ -188,6 +237,40 @@ internal class HeroShaderView(context: Context) : View(context) {
         cachedPalette = palette
     }
 
+    /** Symbol centre in 0..1 hero space; defaults to the top-right corner where the symbol lives. */
+    private fun sunUv(w: Float, h: Float): Pair<Float, Float> {
+        val hero = shield?.hero
+        val symbol = shield?.symbol
+        if (hero != null && symbol != null && hero.isAttached && symbol.isAttached) {
+            val box = runCatching { hero.localBoundingBoxOf(symbol, false) }.getOrNull()
+            if (box != null) return (box.center.x / w).coerceIn(0f, 1f) to (box.center.y / h).coerceIn(0f, 1f)
+        }
+        return .82f to .14f
+    }
+
+    private fun shieldCount(): Int {
+        val hero = shield?.hero ?: return 0
+        if (!hero.isAttached) return 0
+        var count = 0
+        for (coordinates in shield?.texts?.values.orEmpty()) {
+            if (count >= HeroShaderSource.MAX_SHIELDS) break
+            if (!coordinates.isAttached) continue
+            val box = runCatching { hero.localBoundingBoxOf(coordinates, false) }.getOrNull() ?: continue
+            shieldValues[count * 4] = box.left
+            shieldValues[count * 4 + 1] = box.top
+            shieldValues[count * 4 + 2] = box.right
+            shieldValues[count * 4 + 3] = box.bottom
+            count++
+        }
+        return count
+    }
+
+    private fun drawStatic(canvas: Canvas, w: Float, h: Float) {
+        skyPaint.shader = fallbackGradient
+        canvas.drawRect(0f, 0f, w, h, skyPaint)
+        if (mode != ThemeMode.HIGH_CONTRAST) canvas.drawRect(0f, 0f, w, h, scrimPaint)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width
         val h = height
@@ -195,193 +278,105 @@ internal class HeroShaderView(context: Context) : View(context) {
         ensureGradients(w, h)
         val wf = w.toFloat()
         val hf = h.toFloat()
-        val shader = shaderState.instance
-        val modeIdx = HeroMotionPolicy.shaderModeIndex(sky)
-        if (shader != null && tier != HeroMotionTier.STATIC && modeIdx >= 0f) {
-            shader.setFloatUniform("uResolution", wf, hf)
-            shader.setFloatUniform("uTime", elapsedSec)
-            shader.setFloatUniform("uScale", HeroMotionPolicy.renderScale(tier))
-            shader.setFloatUniform("uMode", modeIdx)
-            shader.setFloatUniform("uWind", windNorm)
-            shader.setFloatUniform("uDayPhase", dayPhase)
-            shader.setFloatUniform("uDark", if (mode == ThemeMode.DARK) 1f else 0f)
-            shader.setColorUniform("uTopColor", startColor)
-            shader.setColorUniform("uBottomColor", bottomColor)
-            shader.setColorUniform("uAccentColor", accentColor)
-            shaderPaint.shader = shader
-            canvas.drawRect(0f, 0f, wf, hf, shaderPaint)
-        } else {
-            shaderPaint.shader = fallbackGradient
-            canvas.drawRect(0f, 0f, wf, hf, shaderPaint)
+        val sky = shaders.sky
+        val clouds = shaders.clouds
+        val overlay = shaders.overlay
+        if (!animated() || sky == null || clouds == null || overlay == null) {
+            drawStatic(canvas, wf, hf)
+            return
         }
-        if (mode != ThemeMode.HIGH_CONTRAST) {
-            canvas.drawRect(0f, 0f, wf, hf, scrimPaint)
+        val drawn = runCatching { drawAnimated(canvas, wf, hf, sky, clouds, overlay) }
+        if (drawn.isFailure) {
+            // A driver rejecting a uniform or layer must never crash the home screen.
+            shaders.failed = true
+            stopLoop()
+            drawStatic(canvas, wf, hf)
         }
     }
-}
 
-/** Compact AGSL shader implementing atmospheric scattering, cloud drift, rain streaks, and bokeh snow. */
-internal object HeroShaderSource {
-    val AGSL = """
-        uniform float2 uResolution;
-        uniform float uTime;
-        uniform float uScale;
-        uniform float uMode;
-        uniform float uWind;
-        uniform float uDayPhase;
-        uniform float uDark;
-        layout(color) uniform half4 uTopColor;
-        layout(color) uniform half4 uBottomColor;
-        layout(color) uniform half4 uAccentColor;
+    private fun drawAnimated(canvas: Canvas, wf: Float, hf: Float, sky: RuntimeShader, clouds: RuntimeShader, overlay: RuntimeShader) {
+        val dark = if (mode == ThemeMode.DARK) 1f else 0f
+        val detail = if (tier == HeroMotionTier.HIGH) 1f else 0f
+        val (sunX, sunY) = sunUv(wf, hf)
 
-        float hash21(float2 p) {
-            p = fract(p * float2(123.34, 456.21));
-            p += dot(p, p + 45.32);
-            return fract(p.x * p.y);
+        // The sky is a smooth gradient plus soft glow: half resolution is visually identical and much cheaper.
+        val sw = (wf * SKY_SCALE).toInt().coerceAtLeast(1)
+        val sh = (hf * SKY_SCALE).toInt().coerceAtLeast(1)
+        val skyLayered = canvas.isHardwareAccelerated
+        if (skyLayered) sky.setFloatUniform("uResolution", sw.toFloat(), sh.toFloat()) else sky.setFloatUniform("uResolution", wf, hf)
+        sky.setFloatUniform("uTime", elapsedSec)
+        sky.setFloatUniform("uSun", scene.sunVisibility)
+        sky.setFloatUniform("uCloud", scene.cloudCover)
+        sky.setFloatUniform("uElevation", scene.sunElevation)
+        sky.setFloatUniform("uDark", dark)
+        sky.setFloatUniform("uSunUv", sunX, sunY)
+        sky.setColorUniform("uTopColor", startColor)
+        sky.setColorUniform("uBottomColor", bottomColor)
+        skyPaint.shader = sky
+        if (skyLayered) {
+            skyNode.setPosition(0, 0, sw, sh)
+            val skyRecording = skyNode.beginRecording(sw, sh)
+            skyRecording.drawRect(0f, 0f, sw.toFloat(), sh.toFloat(), skyPaint)
+            skyNode.endRecording()
+            canvas.save()
+            canvas.scale(wf / sw, hf / sh)
+            canvas.drawRenderNode(skyNode)
+            canvas.restore()
+        } else {
+            canvas.drawRect(0f, 0f, wf, hf, skyPaint)
         }
 
-        float valueNoise(float2 p) {
-            float2 i = floor(p);
-            float2 f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            float a = hash21(i);
-            float b = hash21(i + float2(1.0, 0.0));
-            float c = hash21(i + float2(0.0, 1.0));
-            float d = hash21(i + float2(1.0, 1.0));
-            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-        }
-
-        float fbm(float2 p, float scale) {
-            float sum = 0.0;
-            float amp = 0.52;
-            float2 shift = float2(19.3, 7.1);
-            for (int i = 0; i < 3; i++) {
-                if (i == 2 && scale < 0.75) {
-                    break;
-                }
-                sum += amp * valueNoise(p);
-                p = p * 2.02 + shift;
-                amp *= 0.5;
+        if (scene.cloudCover > .01f) {
+            val scale = HeroMotionPolicy.cloudScale(tier)
+            val cw = (wf * scale).toInt().coerceAtLeast(1)
+            val ch = (hf * scale).toInt().coerceAtLeast(1)
+            clouds.setFloatUniform("uResolution", cw.toFloat(), ch.toFloat())
+            clouds.setFloatUniform("uTime", elapsedSec)
+            clouds.setFloatUniform("uCloud", scene.cloudCover)
+            clouds.setFloatUniform("uRain", scene.rain)
+            clouds.setFloatUniform("uWindX", scene.windX)
+            clouds.setFloatUniform("uWindSpeed", scene.windSpeed)
+            clouds.setFloatUniform("uDark", dark)
+            clouds.setFloatUniform("uDetail", detail)
+            clouds.setFloatUniform("uSunUv", sunX, sunY)
+            cloudPaint.shader = clouds
+            cloudNode.setPosition(0, 0, cw, ch)
+            val recording = cloudNode.beginRecording(cw, ch)
+            recording.drawRect(0f, 0f, cw.toFloat(), ch.toFloat(), cloudPaint)
+            cloudNode.endRecording()
+            if (canvas.isHardwareAccelerated) {
+                canvas.save()
+                canvas.scale(wf / cw, hf / ch)
+                canvas.drawRenderNode(cloudNode)
+                canvas.restore()
+            } else {
+                clouds.setFloatUniform("uResolution", wf, hf)
+                canvas.drawRect(0f, 0f, wf, hf, cloudPaint)
             }
-            return sum;
         }
 
-        float rainLayer(float2 uv, float t, float wind, float seed, float density) {
-            float slant = 0.14 + wind * 0.24;
-            float2 p = float2(uv.x + uv.y * slant, uv.y);
-            p.x *= density;
-            p.y *= density * 0.22;
-            p.y -= t * (1.8 + wind * 0.9);
-            float2 id = floor(p);
-            float2 gv = fract(p) - 0.5;
-            float rnd = hash21(id + seed);
-            float xOff = (rnd - 0.5) * 0.55;
-            float yOff = fract(rnd * 17.3) - 0.5;
-            float dx = abs(gv.x - xOff);
-            float dy = abs(gv.y - yOff * 0.35);
-            float streak = smoothstep(0.085, 0.0, dx) * smoothstep(0.42, 0.02, dy);
-            return streak * step(0.42, rnd);
-        }
+        val count = if (mode == ThemeMode.HIGH_CONTRAST) 0 else shieldCount()
+        overlay.setFloatUniform("uResolution", wf, hf)
+        overlay.setFloatUniform("uTime", elapsedSec)
+        overlay.setFloatUniform("uRain", scene.rain)
+        overlay.setFloatUniform("uSnow", scene.snow)
+        overlay.setFloatUniform("uFog", scene.fog)
+        overlay.setFloatUniform("uCloud", scene.cloudCover)
+        overlay.setFloatUniform("uWindX", scene.windX)
+        overlay.setFloatUniform("uWindSpeed", scene.windSpeed)
+        overlay.setFloatUniform("uDark", dark)
+        overlay.setFloatUniform("uDetail", detail)
+        overlay.setFloatUniform("uFeather", SHIELD_FEATHER_DP * density)
+        overlay.setFloatUniform("uShieldCount", count.toFloat())
+        overlay.setFloatUniform("uShields", shieldValues)
+        overlay.setColorUniform("uBottomColor", bottomColor)
+        overlay.setColorUniform("uAccentColor", accentColor)
+        overlayPaint.shader = overlay
+        canvas.drawRect(0f, 0f, wf, hf, overlayPaint)
+    }
 
-        float snowLayer(float2 uv, float t, float wind, float seed, float grid) {
-            float2 p = uv * grid;
-            p.x -= t * (0.12 + wind * 0.38);
-            p.y -= t * (0.28 + seed * 0.06);
-            float2 id = floor(p);
-            float2 gv = fract(p) - 0.5;
-            float rnd = hash21(id + seed);
-            float drift = sin(t * 0.9 + rnd * 6.2831) * 0.22;
-            float2 offset = float2((rnd - 0.5) * 0.5 + drift, (fract(rnd * 13.7) - 0.5) * 0.45);
-            float d = length(gv - offset);
-            float radius = mix(0.08, 0.17, fract(rnd * 31.1));
-            float flake = smoothstep(radius, radius * 0.22, d);
-            return flake * step(0.54, rnd);
-        }
-
-        half4 main(float2 fragCoord) {
-            float2 res = max(uResolution, float2(1.0, 1.0));
-            float2 uv = fragCoord / res;
-            float aspect = res.x / res.y;
-            float2 auv = float2(uv.x * aspect, uv.y);
-            float2 sampleCoord = (uScale < 0.75)
-                ? floor(auv * 140.0) / 140.0
-                : auv;
-
-            float3 topCol = float3(uTopColor.rgb);
-            float3 botCol = float3(uBottomColor.rgb);
-            float3 accentCol = float3(uAccentColor.rgb);
-            float3 col = mix(topCol, botCol, pow(max(clamp(uv.y, 0.0, 1.0), 0.0001), 0.92));
-
-            // Subtle KST day-phase tinting (twilight warmth / night depth)
-            float isTwilight = 1.0 - step(0.5, abs(uDayPhase - 1.0));
-            float isNight = step(1.5, uDayPhase);
-            float3 warmTint = (uDark > 0.5) ? float3(0.45, 0.26, 0.22) : float3(0.98, 0.80, 0.62);
-            float3 nightTint = (uDark > 0.5) ? float3(0.06, 0.10, 0.20) : float3(0.76, 0.82, 0.92);
-            float hDelta = (uv.y - 0.28) * 2.2;
-            float horizonBand = exp(-(hDelta * hDelta));
-            col = mix(col, warmTint, isTwilight * horizonBand * (uDark > 0.5 ? 0.22 : 0.18));
-            col = mix(col, nightTint, isNight * (1.0 - uv.y) * (uDark > 0.5 ? 0.28 : 0.12));
-
-            float windSpeed = 0.015 + uWind * 0.055;
-            float2 sunPos = float2(0.83 * aspect, 0.17);
-            float sunDist = length(auv - sunPos);
-
-            // 0: CLEAR, 1: PARTLY -> soft atmospheric solar corona and slow scattering rays
-            if (uMode < 1.5) {
-                float clearWeight = (uMode < 0.5) ? 1.0 : 0.55;
-                float breathe = 0.92 + 0.08 * sin(uTime * 0.5);
-                float halo = exp(-sunDist * 2.4 / breathe);
-                float core = smoothstep(0.24, 0.02, sunDist);
-                float2 delta = auv - sunPos;
-                float angle = atan(delta.y, delta.x + 0.0001) + uTime * 0.04;
-                float rays = 0.5 + 0.5 * cos(angle * 6.0);
-                float rayMask = exp(-sunDist * 1.9) * smoothstep(0.01, 0.06, sunDist) * (rays * rays * rays);
-                float3 sunGlow = mix(float3(1.0, 0.92, 0.72), warmTint, isTwilight * 0.6);
-                sunGlow = mix(sunGlow, accentCol, isNight * 0.55);
-                float glowStrength = (uDark > 0.5) ? 0.24 : 0.30;
-                col += sunGlow * (halo * glowStrength + core * 0.14 + rayMask * 0.08) * clearWeight;
-            }
-
-            // 1: PARTLY, 2: CLOUDY, 3: RAIN, 4: SLEET, 5: SNOW -> soft FBM cloud veil
-            if (uMode > 0.5) {
-                float cloudDensity = (uMode < 1.5) ? 0.36 : ((uMode < 2.5) ? 0.62 : 0.52);
-                float2 cloudUv = sampleCoord * float2(1.4, 2.6) + float2(-uTime * windSpeed, 0.0);
-                float n1 = fbm(cloudUv, uScale);
-                float n2 = fbm(cloudUv * 1.65 + float2(-uTime * windSpeed * 0.6, 3.4), uScale);
-                float cloud = smoothstep(0.36, 0.82, n1 * 0.65 + n2 * 0.35);
-                float cloudFade = (1.0 - smoothstep(0.15, 0.95, uv.y)) * cloudDensity;
-                float3 cloudCol = (uDark > 0.5)
-                    ? mix(col * 1.25 + 0.05, float3(0.45, 0.54, 0.68), 0.35)
-                    : mix(float3(1.0, 1.0, 1.0), topCol * 0.92, 0.28);
-                col = mix(col, cloudCol, clamp(cloud * cloudFade, 0.0, 0.52));
-            }
-
-            // 3: RAIN, 4: SLEET -> multi-layer streaks + atmospheric mist
-            if (uMode > 2.5 && uMode < 4.5) {
-                float rainGain = (uMode < 3.5) ? 1.0 : 0.55;
-                float r = rainLayer(auv, uTime, uWind, 1.1, 18.0) * 0.55;
-                r += rainLayer(auv, uTime * 1.28, uWind, 4.7, 27.0) * 0.42;
-                if (uScale >= 0.75) {
-                    r += rainLayer(auv, uTime * 1.52, uWind, 8.3, 36.0) * 0.28;
-                }
-                float3 rainTint = (uDark > 0.5) ? float3(0.65, 0.84, 1.0) : mix(accentCol, float3(0.28, 0.52, 0.82), 0.6);
-                float mist = smoothstep(0.95, 0.25, uv.y) * 0.08;
-                col = mix(col, rainTint, clamp(r * rainGain * (uDark > 0.5 ? 0.34 : 0.24) + mist * 0.3, 0.0, 0.45));
-            }
-
-            // 4: SLEET, 5: SNOW -> soft depth-of-field bokeh snowflakes
-            if (uMode > 3.5) {
-                float snowGain = (uMode > 4.5) ? 1.0 : 0.65;
-                float s = snowLayer(auv, uTime, uWind, 2.3, 8.5) * 0.65;
-                s += snowLayer(auv, uTime * 0.85, uWind, 7.9, 13.5) * 0.48;
-                if (uScale >= 0.75) {
-                    s += snowLayer(auv, uTime * 1.15, uWind, 12.4, 18.0) * 0.32;
-                }
-                float3 snowTint = (uDark > 0.5) ? float3(0.92, 0.96, 1.0) : float3(1.0, 1.0, 1.0);
-                col = mix(col, snowTint, clamp(s * snowGain * (uDark > 0.5 ? 0.48 : 0.55), 0.0, 0.65));
-            }
-
-            return half4(half3(clamp(col, 0.0, 1.0)), 1.0);
-        }
-    """.trimIndent()
+    private companion object {
+        const val SHIELD_FEATHER_DP = 18f
+        const val SKY_SCALE = 0.5f
+    }
 }
