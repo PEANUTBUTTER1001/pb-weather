@@ -16,7 +16,9 @@ data class HeroMotionSignals(
     val powerSave: Boolean,
     val lowRam: Boolean,
     val totalMemoryMb: Long,
-    val cpuCores: Int
+    val cpuCores: Int,
+    /** `PowerManager.THERMAL_STATUS_*` (0 none … 6 shutdown); 0 below API 29. */
+    val thermalStatus: Int = 0
 )
 
 /** Policy mapping device capabilities, accessibility constraints, and live weather inputs to shader uniforms. */
@@ -26,6 +28,14 @@ object HeroMotionPolicy {
     const val LOW_TIER_CORES = 4
     const val MAX_TIME_SECONDS = 3600f
     private const val MAX_WIND_MS = 20.0
+    private const val THERMAL_MODERATE = 2
+    private const val THERMAL_SEVERE = 3
+
+    /**
+     * Test-only switch set by the instrumentation runner so continuous frame callbacks never keep the
+     * main looper busy in unrelated UI tests. An explicit tier override still wins.
+     */
+    @Volatile var forcedTier: HeroMotionTier? = null
 
     fun resolve(signals: HeroMotionSignals): HeroMotionTier {
         val disabledByEnvironment = signals.sdkInt < MIN_AGSL_SDK ||
@@ -36,10 +46,16 @@ object HeroMotionPolicy {
             signals.animatorScale <= 0f ||
             signals.powerSave ||
             signals.lowRam
-        if (disabledByEnvironment) return HeroMotionTier.STATIC
+        if (disabledByEnvironment || signals.thermalStatus >= THERMAL_SEVERE) return HeroMotionTier.STATIC
         val budgetHardware = (signals.totalMemoryMb in 1L..LOW_TIER_MEMORY_MB) ||
             (signals.cpuCores in 1..LOW_TIER_CORES)
-        return if (budgetHardware) HeroMotionTier.MEDIUM else HeroMotionTier.HIGH
+        val tier = if (budgetHardware) HeroMotionTier.MEDIUM else HeroMotionTier.HIGH
+        // A warm device steps down one tier before it is stopped entirely.
+        return if (signals.thermalStatus >= THERMAL_MODERATE) {
+            if (tier == HeroMotionTier.HIGH) HeroMotionTier.MEDIUM else HeroMotionTier.STATIC
+        } else {
+            tier
+        }
     }
 
     fun frameIntervalNanos(tier: HeroMotionTier): Long = when (tier) {
@@ -62,6 +78,13 @@ object HeroMotionPolicy {
         null -> 0f
         in 7..16 -> 0f
         in 5..6, in 17..19 -> 1f
+        else -> 2f
+    }
+
+    /** Sun height to the shader's coarse phase: day above 6°, twilight within ±6°, night below. */
+    fun dayPhase(sunElevation: Float): Float = when {
+        sunElevation > 6f -> 0f
+        sunElevation >= -6f -> 1f
         else -> 2f
     }
 
