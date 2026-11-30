@@ -59,7 +59,12 @@ class HistoryRepository @Inject constructor(
         coordinator.refresh(key, DataKind.HISTORY) {
             stationLocks.computeIfAbsent(region.asosStationId) { Mutex() }.withLock {
                 val stored = cache.dao.history(region.asosStationId, range.start.toString(), range.end.toString())
-                val missing = HistoryWindow.missing(range, stored.map { it.date }.toSet())
+                // Rows cached before the rainfall rule change are refetched once when their rainfall is null.
+                val reparse = stored.filter { row ->
+                    runCatching { cache.json.decodeFromString<DailyObservation>(row.payload) }.getOrNull()
+                        ?.let(AsosParser::needsRainReparse) == true
+                }.map { it.date }.toSet()
+                val missing = HistoryWindow.missing(range, stored.map { it.date }.toSet() - reparse)
                 var lastMeta = stored.mapNotNull {
                     runCatching { cache.json.decodeFromString<DailyObservation>(it.payload).meta }.getOrNull()
                 }.maxByOrNull { it.receivedAt }

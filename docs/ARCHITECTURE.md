@@ -213,7 +213,7 @@ weather/                                         # [KEEP] 저장소 루트
 | --- | --- | --- |
 | Location(DataStore 직렬화) | id, name, nx, ny, asosStationId, midLandRegId, midTaRegId, isFavorite, isPrimary | 즐겨찾기 ≤10, isPrimary 최대 1개/미지정 허용, 현재 위치 원본 좌표 비저장 |
 | WeatherSnapshot(Room) | locationKey(nx_ny), kind(NOWCAST/HOURLY/DAILY/AIR), baseDateTime, payloadJson, fetchedAt, expiresAt | PK(locationKey, kind) |
-| DailyObservation(Room) | stationId, date, avgTa?, maxTa?, minTa?, sumRn?, avgWs?, avgRhm?, lastAccessedAt | PK(stationId, date), date < 오늘, 결측 null |
+| DailyObservation(Room) | stationId, date, avgTa?, maxTa?, minTa?, sumRn?, avgWs?, avgRhm?, lastAccessedAt | PK(stationId, date), date < 오늘, 결측 null. `sumRn`·`sumRnDur` 모두 공백이면 무강수 0.0(2026-12-01, `AsosParser.RAIN_RULE`) |
 | RegionGrid(Room, 내장) | code, sido, sigungu, dong, nx, ny, lat, lon, midLandRegId, midTaRegId | 최초 실행 시 assets 적재 |
 | AsosStation(Room, 내장) | stationId, name, lat, lon | 최초 실행 시 assets 적재 |
 

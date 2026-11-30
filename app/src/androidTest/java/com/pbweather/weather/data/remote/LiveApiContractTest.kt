@@ -76,6 +76,44 @@ class LiveApiContractTest {
         context.cacheDir.resolve("forecast-smoke.json").writeText(summary.toString())
     }
 
+    /**
+     * Records how ASOS daily rows encode precipitation (sumRn and its companions) so the parser's
+     * blank-means-what rule is backed by the live response. Writes only field values, never keys.
+     */
+    @Test
+    fun realAsosRainfallFieldContract() = runBlocking {
+        assumeTrue(BuildConfig.KMA_SERVICE_KEY.isNotBlank() && !BuildConfig.KMA_SERVICE_KEY.startsWith("<"))
+        val entry = EntryPointAccessors.fromApplication(context, DataEntryPoint::class.java)
+        val end = entry.clock().instant().atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().minusDays(2)
+        val start = end.minusDays(29)
+        val items = entry.api().fetch(
+            "1360000/AsosDalyInfoService/getWthrDataList",
+            mapOf(
+                "dataType" to "JSON",
+                "numOfRows" to "999",
+                "dataCd" to "ASOS",
+                "dateCd" to "DAY",
+                "startDt" to start.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE),
+                "endDt" to end.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE),
+                "stnIds" to "108"
+            ),
+            "asos"
+        )
+        assertTrue(items.isNotEmpty())
+        val fields = listOf("sumRn", "sumRnDur", "hr1MaxRn", "mi10MaxRn", "iscs")
+        val rows = kotlinx.serialization.json.buildJsonArray {
+            items.forEach { row ->
+                add(
+                    buildJsonObject {
+                        put("tm", row.text("tm"))
+                        fields.forEach { put(it, row.text(it)) }
+                    }
+                )
+            }
+        }
+        context.cacheDir.resolve("asos-rainfall-fields.json").writeText(rows.toString())
+    }
+
     @Test
     fun realShortUltraAndCacheContract() = runBlocking {
         assumeTrue(BuildConfig.KMA_SERVICE_KEY.isNotBlank() && !BuildConfig.KMA_SERVICE_KEY.startsWith("<"))

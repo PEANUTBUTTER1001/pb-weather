@@ -39,6 +39,35 @@ class HistoryContractTest {
         )
     }
 
+    @Test fun `blank amount and blank duration mean no precipitation`() {
+        fun row(json: String) = Json.parseToJsonElement(json) as JsonObject
+        assertEquals(0.0, AsosParser.rainfall(row("""{"sumRn":"","sumRnDur":""}""")))
+        assertEquals(0.0, AsosParser.rainfall(row("""{"sumRn":"0.0","sumRnDur":"1.67"}""")))
+        assertEquals(5.1, AsosParser.rainfall(row("""{"sumRn":"5.1","sumRnDur":"6.58"}""")))
+        assertNull(AsosParser.rainfall(row("""{"sumRn":"","sumRnDur":"3.25"}""")))
+        assertNull(AsosParser.rainfall(row("""{"sumRn":"-","sumRnDur":""}""")))
+        assertNull(AsosParser.rainfall(row("""{"sumRn":"-1.0","sumRnDur":""}""")))
+        val range = DateRange(LocalDate.parse("2026-11-24"), LocalDate.parse("2026-11-24"))
+        val dry = row("""{"stnId":"108","tm":"2026-11-24","maxTa":"12.0","minTa":"2.0","sumRn":"","sumRnDur":""}""")
+        val observation = AsosParser.observations(listOf(dry), "108", range, 123).single()
+        assertEquals(0.0, observation.precipitation)
+        assertEquals(1, HistorySummary.calculate(listOf(observation)).rainfallDays)
+    }
+
+    @Test fun `only rows cached by the old rule with null rainfall are refetched`() {
+        val range = DateRange(LocalDate.parse("2026-11-24"), LocalDate.parse("2026-11-24"))
+        val unknown = AsosParser.observations(
+            listOf(Json.parseToJsonElement("""{"stnId":"108","tm":"2026-11-24","maxTa":"12.0","sumRn":""}""") as JsonObject),
+            "108",
+            range,
+            123
+        ).single()
+        org.junit.Assert.assertFalse(AsosParser.needsRainReparse(unknown))
+        val legacy = unknown.copy(meta = unknown.meta.copy(version = "108_2026-11-24"))
+        org.junit.Assert.assertTrue(AsosParser.needsRainReparse(legacy))
+        org.junit.Assert.assertFalse(AsosParser.needsRainReparse(legacy.copy(precipitation = 1.5)))
+    }
+
     @Test fun `missing rainfall stays null and delta uses forecast extrema only`() {
         val range = DateRange(LocalDate.parse("2026-11-24"), LocalDate.parse("2026-11-24"))
         val row = Json.parseToJsonElement(
