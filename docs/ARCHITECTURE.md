@@ -102,6 +102,7 @@ TASK-013 경로: `ui/settings/SettingsScreen.kt`, `ui/settings/LegalDocSheets.kt
 ```text
 weather/                                         # [KEEP] 저장소 루트
 ├── README.md                                    # [KEEP] 프로젝트 안내
+├── readme-assets/                               # [NEW] README 앱 아이콘·정보 배지·실행 화면 소개 카드
 ├── AGENTS.md                                    # [KEEP] AI Agent 작업 규칙
 ├── .gitignore                                   # [NEW] local.properties·keystore 제외
 ├── settings.gradle.kts                          # [NEW] 모듈 설정

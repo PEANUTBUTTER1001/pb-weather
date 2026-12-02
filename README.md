@@ -1,41 +1,61 @@
-# PB Weather · 땅버날씨 (안드로이드 날씨 앱)
+# <img src="readme-assets/app-icon.png" width="48" height="48" align="middle" alt=""> 땅버날씨
 
-현재·예보·과거 날씨와 미세먼지를 광고·비용 없이 앱 하나에서 확인하는 개인용 안드로이드 앱. 기상청·에어코리아 공공데이터 API 직접 호출, 서버 없음.
+**오늘 비가 올지, 어제보다 얼마나 추운지 한곳에서 확인하세요.**
 
-## 상태
+땅버날씨(PB Weather)는 국내 지역의 현재 날씨와 예보, 미세먼지, 과거 관측을 한 앱에서 보여 드립니다. 자주 보는 지역을 저장하고, 대표 지역의 날씨는 휴대폰 홈 화면에서 바로 확인할 수 있어요. 로그인이나 광고 없이 이용할 수 있습니다.
 
-- 단계: 문서화·고도화 프로토타입 완료, 앱 코드 구현 미착수(2026-11-24).
-- 범위: v1 핵심 기능(현재 날씨·시간별 48시간·주간 11일·미세먼지·어제 비교·최근 10일 그래프·현재 위치·지역 검색/즐겨찾기·홈 위젯·오프라인 캐시) + 고도화 6항목(ENH-001~006) + 히어로 날씨 배경 C안(순수 Compose `Canvas` 2D 파티클) + 미세먼지 히어로 하단 통합 1안.
-- 고도화 프로토타입: [outputs/pb-weather-prototype.html](outputs/pb-weather-prototype.html) (원본 참고: [android-weather-prototype-iv3.html](android-weather-prototype-iv3.html)).
-- 기술: Kotlin + Jetpack Compose(Material 3), Hilt, Retrofit, Room, DataStore, WorkManager, Glance.
+<img src="readme-assets/app-info.svg" width="276" height="28" alt="앱 버전 1.0.0, Android 8.0 이상">
 
-## 문서 지도
+## 화면 둘러보기
 
-전체 문서 목록·디자인 지침·보관 이력: [docs/README.md](docs/README.md).
+<p align="center">
+  <a href="docs/evidence/DESIGN_REWORK/home-light-427dp.png"><img src="readme-assets/home.png" width="248" alt="지금의 날씨. 기온·미세먼지부터 시간별 예보까지 확인하는 홈 화면"></a>
+  <a href="docs/evidence/INTEGRATION/375-light-history.png"><img src="readme-assets/history.png" width="248" alt="어제와 비교. 오늘 예보와 어제 관측을 함께 보는 과거 화면"></a>
+  <a href="docs/evidence/DESIGN_REWORK/locations-light.png"><img src="readme-assets/locations.png" width="248" alt="자주 보는 지역. 지역을 검색하고 즐겨찾기를 관리하는 지역 화면"></a>
+</p>
 
-| 문서 | 내용 |
-| --- | --- |
-| [AGENTS.md](AGENTS.md) | AI Agent 작업 규칙·명령·금지 영역 |
-| [docs/ENHANCEMENT_GUIDELINE.md](docs/ENHANCEMENT_GUIDELINE.md) | 사용자 확정 변경(히어로 C안·미세먼지 1안·최근 10일·어제 비교·설정 4색)·고도화 6항목(ENH-001~006)·수용 기준 |
-| [docs/DESIGN_TOKENS.md](docs/DESIGN_TOKENS.md) | 4종 팔레트·3종 테마·간격·곡률·타이포·C안 파티클 디자인 토큰 SSOT |
-| [docs/DESIGN_IMPLEMENTATION_GUIDE.md](docs/DESIGN_IMPLEMENTATION_GUIDE.md) | 4탭 화면·설정 시그니처·바텀시트·위젯 1:1 Compose 구현 가이드 |
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | 문제·목표·범위·FR/NFR/DATA/SEC·수용 기준·추적표 |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 기술 스택·디렉터리 구조·데이터 흐름·API 계약·ADR |
-| [docs/SECURITY_PRIVACY.md](docs/SECURITY_PRIVACY.md) | 위치정보·서비스 키 위협 모델과 통제 |
-| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | TASK-001~014, 단계별 계획, 차단 요소 |
-| [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | TEST 22개, 경계값, 자동 명령, 결과 기록 |
-| [docs/RELEASE_RUNBOOK.md](docs/RELEASE_RUNBOOK.md) | 개인 → 내부 테스트 → 공개 배포 절차·롤백 |
+## 땅버날씨로 할 수 있는 일
 
-## 시작 전 준비
+- **외출 시간을 정해 보세요.** 현재 기온·습도·바람과 함께 앞으로 48시간의 시간별 예보, 오늘부터 10일 뒤까지의 예보를 볼 수 있어요.
+- **미세먼지 상태를 확인하세요.** 가까운 측정소의 미세먼지(PM10)와 초미세먼지(PM2.5) 농도, 등급과 최근 측정 추이를 보여 드려요.
+- **어제와 비교해 옷차림을 정하세요.** 오늘 최고·최저기온 예보와 어제 관측을 비교하고, 최근 10일의 기온과 강수 변화를 확인할 수 있어요.
+- **자주 찾는 지역을 빠르게 열어 보세요.** 인터넷 없이도 국내 지역을 검색할 수 있고, 즐겨찾기는 최대 10개까지 저장할 수 있어요. 대표 지역은 홈 화면 위젯에 표시됩니다.
+- **글씨와 색상을 편하게 조절하세요.** 라이트·다크·고대비 테마를 고르고 **글씨 크기**를 조절할 수 있어요. 라이트와 다크에서는 네 가지 색상 중 원하는 색상을 선택할 수 있습니다.
 
-1. 공공데이터포털에서 API 5종 활용신청: 기상청 단기예보, 기상청 중기예보, 기상청 지상(종관, ASOS) 일자료, 에어코리아 대기오염정보, 에어코리아 측정소정보.
-2. 루트 `local.properties`에 `KMA_SERVICE_KEY`, `AIRKOREA_SERVICE_KEY` 직접 입력(Git 제외).
-3. [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)의 TASK-001부터 진행.
+## 설치하고 시작하기
 
-## 공개 배포 전 결정 필요
+저장소의 소스에서 직접 빌드해 설치할 수 있습니다. Android 8.0 이상 기기가 필요하며, 새 날씨 자료를 받으려면 인터넷 연결과 공공데이터포털 인증키가 필요해요.
 
-- OPEN-001: API 직접 호출 유지 vs 캐싱 프록시(공유 트래픽 한도·키 노출).
-- OPEN-002: 위치정보법상 신고 필요 여부(법률 확인).
-- OPEN-003: applicationId·앱 이름.
+1. 저장소를 내려받아 Android Studio에서 여세요. **기상청 단기예보·중기예보·지상(종관, ASOS) 일자료**와 **에어코리아 대기오염정보·측정소정보** 이용을 신청해 주세요. 발급받은 일반 인증키(Decoding)를 프로젝트 루트의 `local.properties`에 기상청은 `KMA_SERVICE_KEY`, 에어코리아는 `AIRKOREA_SERVICE_KEY`로 각각 직접 입력하세요.
+2. Android Studio에서 Android 기기나 에뮬레이터를 선택하고 실행하세요. 명령줄에서 설치할 경우 아래 빌드·설치 명령을 이용할 수 있어요.
+3. 앱을 열고 하단 **지역** 탭으로 이동하세요. **지역 검색**에 시·군·구·읍면동 이름을 두 글자 이상 입력하고 검색 결과에서 지역을 선택하세요.
+4. **홈**에서 현재 날씨·예보·대기질을 확인하세요. 어제와 비교하거나 최근 관측을 보려면 **과거** 탭을 여세요.
 
-공공데이터포털에 일반 인증키만 표시되면 해당 값을 사용. Encoding/Decoding은 같은 키의 URL 표기 차이이며 별도 발급 키가 아님. 인터셉터에서 URL 인코딩 1회 보장. 키는 사용자만 local.properties에 직접 입력하며 채팅·Git·로그 전달 금지.
+## 자세한 사용법과 자주 묻는 질문
+
+<details>
+<summary>현재 위치를 기준으로 날씨를 어떻게 보나요?</summary>
+
+**지역** 탭에서 **현재 위치 자동 인식**을 누르고 대략적 위치 권한을 허용해 주세요. 위치 권한 없이 이용하려면 같은 탭의 **지역 검색**을 사용하세요.
+
+</details>
+
+<details>
+<summary>대표 지역과 홈 화면 위젯을 어떻게 설정하나요?</summary>
+
+**지역 검색** 결과의 **추가**를 눌러 즐겨찾기에 저장하세요. 즐겨찾기 목록에서 지역 오른쪽의 별을 눌러 대표 지역으로 지정한 다음, Android 홈 화면의 위젯 목록에서 **땅버날씨**를 추가하세요. 자동 갱신은 약 1시간 간격이며 기기 절전 설정에 따라 늦어질 수 있어요.
+
+</details>
+
+<details>
+<summary>인터넷이 끊기거나 일부 자료가 비어 있으면 어떻게 되나요?</summary>
+
+이미 받아 둔 지역은 마지막으로 저장된 자료를 볼 수 있어요. **오프라인**, **오래됨**, **미제공** 표시와 자료 시각을 확인해 주세요. 어제 관측이 아직 발표되지 않았거나 기관에서 일부 값을 제공하지 않으면 해당 항목이 비어 있을 수 있습니다.
+
+</details>
+
+## 데이터와 권한
+
+날씨는 기상청, 대기질은 한국환경공단 에어코리아 자료를 사용합니다. 화면에서 자료의 발표·관측 시각을 확인해 주세요. 실시간 대기질은 확정 전 자료라 바뀔 수 있어요. 날씨에 따른 배경 움직임은 Android 13 이상에서 지원하며, 고대비 모드에서는 배경이 정적으로 표시됩니다.
+
+현재 위치 찾기를 선택할 때만 대략적 위치 권한을 요청합니다. 원본 기기 좌표는 기기 안에서 지역과 관측 지점을 찾는 데 사용하며, 저장하거나 외부로 보내지 않습니다. 새 날씨 자료는 공공데이터포털에 직접 연결해 가져오고, 즐겨찾기와 화면 설정은 기기에 저장합니다. 자세한 내용은 앱의 **설정 → 앱 정보 → 개인정보 처리방침**과 **이용 안내**에서 확인하세요.

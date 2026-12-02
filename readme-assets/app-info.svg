@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="276" height="28" viewBox="0 0 276 28">
+  <rect x=".5" y=".5" width="121" height="27" rx="13.5" fill="#E0E7FF" stroke="#D6E0EE"/>
+  <rect x="129.5" y=".5" width="146" height="27" rx="13.5" fill="#E0E7FF" stroke="#D6E0EE"/>
+  <g fill="#1E3A8A" font-family="Roboto, system-ui, sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+    <text x="61" y="18">Version 1.0.0</text>
+    <text x="203" y="18">Android 8.0+</text>
+  </g>
+</svg>
